@@ -1,6 +1,6 @@
 # Project Celine — Installation and operations
 
-Celine is a fictional character with a daily routine, a memory, and a Discord account. She lives in a white research room operated by a research organization. An authorized participant can write to her, arrange a conversation, or ask about her day. If the participant returns tomorrow, Celine has a record of what happened while they were away.
+Celine is a fictional character with a daily routine, a memory, and a Discord bot account. She lives in a white research room operated by a research organization. An authorized participant can write to her, arrange a conversation, or ask about her day. If the participant returns tomorrow, Celine has a record of what happened while they were away.
 
 Three parts make that continuity possible. A **scheduler** decides when activities begin and end. **PostgreSQL** records what happened and what Celine agreed to do. A **language model** interprets messages and expresses the recorded circumstances in Celine’s voice. With the application running, an entire day can pass without a message or a model request.
 
