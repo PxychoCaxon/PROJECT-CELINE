@@ -24,7 +24,7 @@ if __name__ == "__main__":
         "POSTGRES_HOST_AUTH_METHOD=trust",
         "-e",
         "POSTGRES_DB=celine_test",
-        "postgres:17",
+        "postgres:17-bookworm",
         stdout=subprocess.DEVNULL,
     )
     try:

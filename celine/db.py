@@ -28,10 +28,17 @@ async def count(c, at, metric):
 
 async def open_pool(url=None):
     dsn = url or os.getenv("DATABASE_URL")
+    if url is None:
+        deployment = os.getenv("CELINE_DB_DEPLOYMENT")
+        mode = os.getenv("CELINE_DB_MODE")
+        if deployment and (deployment not in {"bundled", "external"} or mode != deployment):
+            raise ValueError("database mode does not match the selected Compose deployment")
+        if deployment == "bundled" and dsn:
+            raise ValueError("DATABASE_URL requires the external database deployment")
     if not dsn:
         secret = Path("/run/celine-db/password")
         if not secret.is_file():
-            raise ValueError("configure DATABASE_URL or provision the dedicated database")
+            raise ValueError("database credential missing; start the bundled database or configure the external deployment")
         kwargs = dict(
             host="postgres",
             database="celine_world",
