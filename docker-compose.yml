@@ -1,0 +1,87 @@
+services:
+  celine-discord-gateway:
+    build: .
+    image: celine-world:local
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    environment:
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:?Set DISCORD_BOT_TOKEN}
+      CELINE_ALLOWED_USER_ID: ${CELINE_ALLOWED_USER_ID:?Set CELINE_ALLOWED_USER_ID}
+      CELINE_ALLOWED_DM_CHANNEL_ID: ${CELINE_ALLOWED_DM_CHANNEL_ID:-}
+      CELINE_DM_ENABLED: ${CELINE_DM_ENABLED:-true}
+      CELINE_VOICE_ENABLED: ${CELINE_VOICE_ENABLED:-false}
+      CELINE_VOICE_CHANNEL_URL: ${CELINE_VOICE_CHANNEL_URL:-}
+      CELINE_ALLOWED_GUILDS: ${CELINE_ALLOWED_GUILDS:-}
+      CELINE_ALLOWED_CHANNELS: ${CELINE_ALLOWED_CHANNELS:-}
+      CELINE_PROACTIVE_CHANNELS: ${CELINE_PROACTIVE_CHANNELS:-}
+      CELINE_WEBHOOK_URL: ${CELINE_WEBHOOK_URL:-}
+      CELINE_INGEST_SECRET: ${CELINE_INGEST_SECRET:-}
+      CELINE_CONTROL_SECRET: ${CELINE_CONTROL_SECRET:-}
+      CELINE_OBSERVATORY_VIEW: ${CELINE_OBSERVATORY_VIEW:-}
+      CELINE_OBSERVATORY_DIAGNOSTICS: ${CELINE_OBSERVATORY_DIAGNOSTICS:-}
+      CELINE_OBSERVATORY_OWNER: ${CELINE_OBSERVATORY_OWNER:-}
+      CELINE_OBSERVATORY_TAILSCALE_HOST: ${CELINE_OBSERVATORY_TAILSCALE_HOST:-}
+      CELINE_FORWARD_WEBHOOK: ${CELINE_FORWARD_WEBHOOK:-false}
+      CELINE_TIMEZONE: ${CELINE_TIMEZONE:-Asia/Kolkata}
+      CELINE_LLM_URL: ${CELINE_LLM_URL:?Set CELINE_LLM_URL}
+      MODEL_TIMEOUT: ${MODEL_TIMEOUT:?Set MODEL_TIMEOUT in seconds}
+      CELINE_MODEL: ${CELINE_MODEL:-}
+      CELINE_VISION_URL: ${CELINE_VISION_URL:-}
+      CELINE_VISION_MODEL: ${CELINE_VISION_MODEL:-}
+      CELINE_EMBEDDING_MODEL: ${CELINE_EMBEDDING_MODEL:-}
+      CELINE_READING_MODEL: ${CELINE_READING_MODEL:-}
+      CELINE_REFLECTION_MODEL: ${CELINE_REFLECTION_MODEL:-}
+      CELINE_AUDIO_MODEL: ${CELINE_AUDIO_MODEL:-}
+      CELINE_YOUTUBE_KEY: ${CELINE_YOUTUBE_KEY:-}
+      CELINE_BRAVE_KEY: ${CELINE_BRAVE_KEY:-}
+      CELINE_VISUAL_ENABLED: ${CELINE_VISUAL_ENABLED:-false}
+      CELINE_RENDERER_URL: ${CELINE_RENDERER_URL:-http://celine-renderer:8080}
+      CELINE_YOUTUBE_CAPTIONS_TOKEN: ${CELINE_YOUTUBE_CAPTIONS_TOKEN:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+    ports:
+      - "127.0.0.1:8971:8971"
+    networks: [default, database, visual]
+    volumes:
+      - db-login:/run/celine-db:ro
+      - ./config/world.json:/app/config/world.json:ro
+      - ./config/cognition.json:/app/config/cognition.json:ro
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8971/health',timeout=4)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 45s
+  celine-renderer:
+    build: ./renderer
+    image: celine-renderer:local
+    restart: unless-stopped
+    init: true
+    environment:
+      CELINE_VISUAL_ENABLED: ${CELINE_VISUAL_ENABLED:-false}
+    networks: [visual]
+    read_only: true
+    tmpfs: [/tmp]
+    shm_size: 256m
+    mem_limit: 1g
+    pids_limit: 256
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+networks:
+  visual:
+    internal: true
+  database:
+    external: true
+    name: ${CELINE_DB_NETWORK:-postgres_default}
+volumes:
+  db-login:
+    name: celine_world_db_login

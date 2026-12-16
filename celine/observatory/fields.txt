@@ -1,0 +1,51 @@
+activity|id kind starts ends reason commitment status assessment
+assessment_action|activity_id sequence actor origin action effort_cost
+assessment_episode|activity_id domain policy_version effort decision_at status strategy submission evaluation last_event
+assessment_followup|origin domain question requested_at goal_id completed_by
+checkin|intent author topic memory_id evaluated observations
+cognitive_event|id identity kind origin author channel occurred_at due processed_at attempts observation
+cognitive_state|author channel version updated_at state
+cognitive_transition|event_id version private_version action appraisal changes memory_ids
+commitment|id author channel guild kind created starts ends zone expression cause attended status evidence confidence priority reminder_policy
+confidence_evidence|memory_id relation lineage origin delta
+conversation_thread|author channel state last_user previous_user last_reply until_at expectation unresolved source previous_state previous_expectation summary summary_at turns
+daily_usage|day task calls failures input_tokens output_tokens milliseconds
+decision_trace|id at origin version selected reason model refs candidates validation activity outcome relevance runtime_ms preferred components utility threshold task author channel intention_id goal_id eligibility blocks retry_at
+development_revision|activity_id origin domain observed_at previous estimate independent_trials
+discovery_motivation|experience_id subject purpose personal_reason strength salience associated_memories evidence_refs created_at last_reinforced_at
+event|id at kind ref detail actor correlation cause version schema_version status due attempts checkpoint
+experience|id identity origin activity_id kind occurred_at author channel facts outcome significance interpretation reaction evidence_refs processed_at
+feed_health|source success last_item errors checked status
+goal|id identity origin kind description motivation evidence_refs question_id parent_id author channel priority progress created_at last_progress_at review_at criteria status
+inbound|id author channel guild body at due state attempts result deferrals observations burst
+incident|appointment starts ends cause
+institutional_budget|day capacity
+institutional_offer|id assessment origin domain available_at expires_at consumed_by consumed_origin expired_origin
+institutional_review|assessment actor origin candidates selected
+intention|id identity origin kind author channel motivation evidence_refs payload priority created_at updated_at earliest_at expires_at status attempts last_reason goal_id discovery_motivation
+intention_transition|id intention_id at status reason
+interest|topic weight last_used parent initial origin
+media_encounter|session item at selected
+media_item|key provider url title topic metadata discovered examined fingerprint saved_for
+media_provider_health|provider status checked retry_at failures capabilities
+media_stage|opportunity stage at outcome detail
+memory|id author channel topic fact source at confidence superseded category origin inferred importance confirmed review_at concepts identity
+memory_evidence|memory_id origin at kind
+memory_link|earlier later relation evidence confidence at
+outbox|id author channel guild reason ref due expires state body attempts receipt sent_at first_send error grounded_activity draft origin topic evaluated decision evaluated_at intention_id cognition_id continuation_url visual_revision_id visual_editable
+preference|author quiet_start quiet_end outreach
+reflection_segment|run author channel level part summary
+research_evidence|question_id origin role interpretation passage
+research_protocol|domain validity_weight comparability_weight capacity_cost
+research_question|id question origin topic depth status updated event_origin interpretation next_action salience
+runtime_counter|day metric total
+strategy_attempt|activity_id origin domain strategy decision_context performance occurred_at independent
+visual_artifact|id origin experience_id goal_id question_id author channel guild visibility title category summary purpose created_at updated_at status current_revision
+visual_evidence|revision_id origin role
+visual_render_job|id artifact_id revision_id state remaining_seconds checkpoint next_at expires_at attempts lease_until error finished_at
+visual_revision|id artifact_id previous_id number origin created_at reason summary purpose specification uncertainty content_hash rendering ready_at
+voice_call|id origin invitation author channel destination purpose created_at expires_at state updated_at detail opened
+world|id cursor_at chat_until current_activity identity_hash replay_floor version needs paused_activity paused_until
+world_actor|id role policy_version
+world_belief_revision|observer proposition observation revised_at prior estimate signal
+world_observation|id observer origin subject kind observed_at available_at content reliability

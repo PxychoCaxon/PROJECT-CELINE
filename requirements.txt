@@ -1,0 +1,16 @@
+aiohttp==3.13.3
+asyncpg==0.31.0
+discord.py==2.6.4
+tzdata==2025.3
+aiohappyeyeballs==2.7.1
+aiosignal==1.4.0
+attrs==26.1.0
+frozenlist==1.8.0
+multidict==6.9.1
+propcache==0.5.4
+yarl==1.25.1
+typing-extensions==4.16.0
+idna==3.20
+Pillow==12.2.0
+defusedxml==0.7.1
+youtube-transcript-api==1.2.3

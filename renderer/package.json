@@ -1,0 +1,18 @@
+{
+  "name": "celine-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild browser.js --bundle --minify --define:process.env.NODE_ENV=\\\"production\\\" --outfile=dist/browser.js",
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "esbuild": "0.25.5",
+    "playwright-core": "1.52.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  }
+}

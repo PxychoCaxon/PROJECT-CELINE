@@ -1,0 +1,8 @@
+omnivoice==0.2.1
+faster-whisper==1.2.1
+ctranslate2==4.8.0
+transformers==5.26.0
+accelerate==1.16.0
+huggingface-hub==2.6.0
+librosa==1.0.1
+scipy==1.18.1

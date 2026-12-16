@@ -1,0 +1,37 @@
+{
+  "type": "sketch",
+  "title": "A curious cat",
+  "style": {
+    "background": "#FFF5E8",
+    "hand_drawn": false
+  },
+  "primitives": [
+    {"id": "shadow", "shape": "ellipse", "x": 0.17, "y": 0.8, "width": 0.68, "height": 0.08, "fill": "#E9DCD7", "color": "transparent"},
+    {"id": "tail_outline", "shape": "line", "x": 0.62, "y": 0.69, "points": [[0.62, 0.69], [0.71, 0.72], [0.8, 0.69], [0.87, 0.57], [0.89, 0.45], [0.88, 0.4], [0.85, 0.38], [0.82, 0.4], [0.81, 0.49], [0.77, 0.56], [0.7, 0.59], [0.62, 0.57]], "closed": true, "rounded": true, "fill": "#EF9E65", "color": "#432B36"},
+    {"id": "body", "shape": "ellipse", "x": 0.35, "y": 0.47, "width": 0.34, "height": 0.35, "fill": "#EF9E65", "color": "#432B36", "angle": -0.11},
+    {"id": "belly", "shape": "ellipse", "x": 0.41, "y": 0.6, "width": 0.22, "height": 0.19, "fill": "#FFE6BB", "color": "transparent", "angle": 0.12},
+    {"id": "front_paw", "shape": "ellipse", "x": 0.34, "y": 0.76, "width": 0.16, "height": 0.095, "fill": "#EF9E65", "color": "#432B36"},
+    {"id": "back_paw", "shape": "ellipse", "x": 0.54, "y": 0.76, "width": 0.18, "height": 0.095, "fill": "#EF9E65", "color": "#432B36"},
+    {"id": "left_ear", "shape": "line", "x": 0.22, "y": 0.37, "points": [[0.22, 0.37], [0.21, 0.16], [0.24, 0.13], [0.39, 0.26], [0.39, 0.37]], "closed": true, "rounded": true, "fill": "#EF9E65", "color": "#432B36"},
+    {"id": "right_ear", "shape": "line", "x": 0.44, "y": 0.31, "points": [[0.44, 0.31], [0.6, 0.14], [0.63, 0.16], [0.64, 0.37], [0.53, 0.39]], "closed": true, "rounded": true, "fill": "#EF9E65", "color": "#432B36"},
+    {"id": "left_inner", "shape": "line", "x": 0.25, "y": 0.31, "points": [[0.25, 0.31], [0.25, 0.19], [0.34, 0.27]], "closed": true, "fill": "#D77F86", "color": "transparent"},
+    {"id": "right_inner", "shape": "line", "x": 0.52, "y": 0.27, "points": [[0.52, 0.27], [0.6, 0.19], [0.61, 0.31]], "closed": true, "fill": "#D77F86", "color": "transparent"},
+    {"id": "head", "shape": "ellipse", "x": 0.19, "y": 0.245, "width": 0.46, "height": 0.33, "fill": "#EF9E65", "color": "#432B36"},
+    {"id": "forehead_0", "shape": "freedraw", "x": 0.37, "y": 0.274, "points": [[0.37, 0.274], [0.364, 0.294], [0.37, 0.323]], "color": "#B96550", "stroke_width": 4},
+    {"id": "forehead_1", "shape": "freedraw", "x": 0.42, "y": 0.274, "points": [[0.42, 0.274], [0.414, 0.294], [0.42, 0.323]], "color": "#B96550", "stroke_width": 4},
+    {"id": "forehead_2", "shape": "freedraw", "x": 0.47, "y": 0.274, "points": [[0.47, 0.274], [0.46399999999999997, 0.294], [0.47, 0.323]], "color": "#B96550", "stroke_width": 4},
+    {"id": "left_eye", "shape": "ellipse", "x": 0.283, "y": 0.369, "width": 0.083, "height": 0.096, "fill": "#65454C", "color": "#432B36", "group": "left_face"},
+    {"id": "left_glint", "shape": "ellipse", "x": 0.301, "y": 0.383, "width": 0.025, "height": 0.027, "fill": "#FFFFFF", "color": "transparent", "group": "left_face"},
+    {"id": "right_eye", "shape": "ellipse", "x": 0.476, "y": 0.369, "width": 0.083, "height": 0.096, "fill": "#65454C", "color": "#432B36", "group": "right_face"},
+    {"id": "right_glint", "shape": "ellipse", "x": 0.494, "y": 0.383, "width": 0.025, "height": 0.027, "fill": "#FFFFFF", "color": "transparent", "group": "right_face"},
+    {"id": "muzzle", "shape": "ellipse", "x": 0.337, "y": 0.453, "width": 0.171, "height": 0.092, "fill": "#FFE6BB", "color": "transparent"},
+    {"id": "nose", "shape": "line", "x": 0.395, "y": 0.465, "points": [[0.395, 0.465], [0.449, 0.465], [0.421, 0.493]], "closed": true, "rounded": true, "color": "#432B36", "fill": "#BA6381"},
+    {"id": "mouth", "shape": "line", "x": 0.387, "y": 0.511, "points": [[0.387, 0.511], [0.405, 0.518], [0.421, 0.495], [0.438, 0.518], [0.456, 0.51]], "rounded": true, "color": "#432B36"},
+    {"id": "left_whisker_0", "shape": "line", "x": 0.331, "y": 0.467, "points": [[0.331, 0.467], [0.225, 0.4465], [0.119, 0.426]], "rounded": true, "color": "#432B36", "stroke_width": 2},
+    {"id": "left_whisker_1", "shape": "line", "x": 0.331, "y": 0.484, "points": [[0.331, 0.484], [0.225, 0.4805], [0.119, 0.477]], "rounded": true, "color": "#432B36", "stroke_width": 2},
+    {"id": "left_whisker_2", "shape": "line", "x": 0.331, "y": 0.501, "points": [[0.331, 0.501], [0.225, 0.515], [0.119, 0.529]], "rounded": true, "color": "#432B36", "stroke_width": 2},
+    {"id": "right_whisker_0", "shape": "line", "x": 0.513, "y": 0.467, "points": [[0.513, 0.467], [0.6185, 0.4465], [0.724, 0.426]], "rounded": true, "color": "#432B36", "stroke_width": 2},
+    {"id": "right_whisker_1", "shape": "line", "x": 0.513, "y": 0.484, "points": [[0.513, 0.484], [0.6185, 0.4805], [0.724, 0.477]], "rounded": true, "color": "#432B36", "stroke_width": 2},
+    {"id": "right_whisker_2", "shape": "line", "x": 0.513, "y": 0.501, "points": [[0.513, 0.501], [0.6185, 0.515], [0.724, 0.529]], "rounded": true, "color": "#432B36", "stroke_width": 2}
+  ]
+}
