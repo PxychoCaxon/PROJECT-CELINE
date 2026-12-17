@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 17621)
-Total output lines: 1538
-
 """Recoverable perception and autonomous work on the existing PostgreSQL journal."""
 
 import hashlib
@@ -713,7 +710,140 @@ class Experience:
             if question and passage:
 
                 def supported(raw):
-                    quote = string(raw, "answer_quot…1621 tokens truncated…ic"], at, origin,
+                    quote = string(raw, "answer_quote", 500, True)
+                    if quote and quote not in passage:
+                        raise InvalidModelOutput("answer evidence")
+                    return quote
+
+                answer = await decide(
+                    self.model,
+                    "reading",
+                    "Return answer_quote, an exact passage that directly answers the question, or an empty string.",
+                    {"question": question, "passage": passage},
+                    supported,
+                )
+        async with c.transaction():
+            current = await c.fetchrow(
+                "SELECT current_activity,version FROM world FOR UPDATE"
+            )
+            if (
+                current["current_activity"] != activity["id"]
+                or activity["ends"] <= self.clock()
+            ):
+                await self.delay(c, job, self.clock() + timedelta(minutes=5))
+                return False
+            journal = await c.fetchval(
+                "SELECT status FROM event WHERE id=$1 FOR UPDATE", job["id"]
+            )
+            examined = await c.fetchval(
+                "SELECT examined FROM media_item WHERE key=$1 FOR UPDATE", item["key"]
+            )
+            if journal == "done" or examined != item["examined"]:
+                return True
+            origin = await event(
+                c,
+                at,
+                provider + ".examined",
+                item["key"],
+                actor="self",
+                parent_id=job["id"],
+                coverage=state["coverage"],
+                topic=item["topic"],
+            )
+            if provider == "web":
+                await mental_state.queue(
+                    c, f"event:{origin}", "web.examined", origin, at, at,
+                    mental_state.PRIVATE, {"topic": item["topic"], "coverage": state["coverage"]},
+                )
+            row = (
+                await reflection.apply(
+                    c, job, state["retention"], (None, None), at, provider
+                )
+                if retained
+                else None
+            )
+            if row:
+                await c.execute(
+                    "UPDATE memory SET concepts=$2,embedding=$3,embedding_space=$4 WHERE id=$1",
+                    row,
+                    concepts(
+                        item["title"]
+                        + " "
+                        + note["claim"]
+                        + " "
+                        + note["interpretation"]
+                    ),
+                    *embedding_parts(state.get("embedding")),
+                )
+            if not state.get("question") and action != "DISCARD" and (
+                social["unresolved_question"]
+                or note["question"] and (
+                    action == "CONTINUE_READING"
+                    or social["engagement"] >= 0.7
+                    or state["retention"]["action"] == "CONTRADICT"
+                )
+            ):
+                note = {
+                    **note,
+                    "question": social["unresolved_question"] or note["question"],
+                }
+                await goals.open_question(c, self.world, origin, item["topic"], note["question"],
+                                          social["interpretation"], at, social["engagement"], row)
+            if state.get("question"):
+                stance = "challenges" if state["retention"]["action"] == "CONTRADICT" else "supports" if answer else "investigated"
+                resolved = bool(answer) and stance == "supports"
+                await c.execute(
+                    """INSERT INTO research_evidence VALUES($1,$2,$3,$4,$5)
+                    ON CONFLICT DO NOTHING""",
+                    state["question"], origin, stance, social["interpretation"], answer,
+                )
+                await c.execute(
+                    """UPDATE research_question q SET depth=depth+1,updated=$4,
+                    status=CASE WHEN $5 THEN 'resolved'
+                        WHEN $2='investigated' AND
+                        (SELECT count(*) FROM (
+                            SELECT role FROM research_evidence
+                            WHERE question_id=q.id AND role<>'origin'
+                            AND origin>coalesce((SELECT max(origin) FROM research_evidence
+                                WHERE question_id=q.id AND role='origin'),0)
+                            ORDER BY origin DESC LIMIT $6
+                        ) recent WHERE role='investigated') >= $6 THEN 'exhausted'
+                        ELSE 'open' END,
+                    interpretation=CASE WHEN $2 IN ('supports','challenges') THEN $3 ELSE interpretation END,
+                    next_action=CASE WHEN $5 THEN 'RESOLVE' WHEN $2='challenges' THEN 'COMPARE_EVIDENCE'
+                        ELSE 'INVESTIGATE' END WHERE id=$1""",
+                    state["question"], stance, social["interpretation"], at, resolved,
+                    self.cfg["research_depth"],
+                )
+                goal = await c.fetchrow(
+                    """SELECT g.id,q.status FROM goal g JOIN research_question q ON q.id=g.question_id
+                    WHERE q.id=$1 AND g.status='ACTIVE'""",
+                    state["question"],
+                )
+                if goal:
+                    await goals.progress(
+                        c,
+                        goal["id"],
+                        origin,
+                        at,
+                        complete=resolved,
+                        exhausted=goal["status"] == "exhausted",
+                    )
+                await c.execute(
+                    "UPDATE research_question SET next_action='DEFER' WHERE id=$1 AND status='exhausted'",
+                    state["question"],
+                )
+            signal = (0.7 if answer else 0.3) if state.get("question") else social["engagement"]
+            previous_weight = await c.fetchval("SELECT weight FROM interest WHERE topic=$1", item["topic"])
+            if previous_weight is None and state["coverage"] not in ("metadata only", "unavailable") and (
+                social["unresolved_question"] or note["question"]
+            ) and signal >= 0.5:
+                await c.execute(
+                    """INSERT INTO interest(topic,weight,initial,last_used,origin)
+                    SELECT $1,.3,.3,$2,$3
+                    WHERE (SELECT count(*) FROM interest WHERE interest.origin IS NOT NULL)<30
+                    ON CONFLICT DO NOTHING""",
+                    item["topic"], at, origin,
                 )
             new_weight = await c.fetchval(
                 """UPDATE interest SET weight=weight*(1-$2)+$2*$3,last_used=$4 WHERE topic=$1 RETURNING weight""",
