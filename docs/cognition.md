@@ -1,5 +1,7 @@
 # Operating Celine’s cognitive runtime
 
+**Scope:** current cognitive behavior, research, retention, drawings and developer diagnostics. Use [installation](../OPERATIONS.md#first-time-installation), [inference configuration](inference.md) and the [configuration reference](../config/README.md) for setup and exact defaults. Dated test results and change inventories below describe their original revisions; they are not claims of a new end-to-end verification.
+
 The [local operator guide](operator-guide.md) explains how to follow retained events, cognition transitions, memory evidence and worker stages. See [Cognition Observatory architecture](observatory.md) for read boundaries, the data and process matrices and the differences between a stored decision, a scheduled job and a running worker.
 
 
@@ -7,9 +9,9 @@ An authorized participant can send a drawing, discuss it, leave for a few hours 
 
 ## Upgrade and verify
 
-The existing Compose service, external PostgreSQL connection, character card, model URL and channel allowlists are the starting point. The image uses Pillow for image decoding and defusedxml for RSS/Atom. The application applies numbered migrations through `008_visual_artifacts.sql` under the existing migration lock on startup. See the [subjective state lifecycle](subjective-state.md) for the decision flow.
+The gateway uses bundled PostgreSQL 17 by default or an explicitly selected external PostgreSQL deployment. Preserve the selected database mode and existing world. The image uses Pillow for image decoding and defusedxml for RSS/Atom. Startup verifies and applies numbered migrations through `015_inference_attempts.sql` under the existing migration lock; migration 008 introduced visual artifacts, 009–013 assessments and actor learning, 014 voice, and 015 inference accounting. See the [subjective state lifecycle](subjective-state.md) for the decision flow.
 
-Use the normal image build and startup procedure in the README. Run these checks inside the upgraded application container.
+Use the normal image build and startup procedure in [installation and operations](../OPERATIONS.md#first-time-installation). Preserve the database mode, Compose project name, existing volume names and any selected override files when following commands in this guide. A bare `docker compose` command assumes the correct `COMPOSE_FILE` list is already configured in `.env`. Run these checks inside the upgraded application container.
 
 ```sh
 python -m celine.admin smoke
@@ -17,11 +19,11 @@ python -m celine.admin capabilities
 python -m celine.admin inspect
 ```
 
-The first command checks live dependencies. The second sends a synthetic two-color image to the configured vision route and checks embeddings when enabled. The third shows activity, appointments, queue states, provider health, model usage and decisions. The HTTP readiness endpoint measures Discord, database and heartbeat health. A healthy response can coexist with an unavailable optional model or feed.
+The first command checks readiness and local model discovery or hosted route configuration. The second reports configuration and renderer health without running paid vision or embedding probes by default. Add `--live` to `capabilities` only to intentionally run those optional probes (which may consume hosted budget). The third shows activity, appointments, queue states, provider health, model usage and decisions. The HTTP readiness endpoint measures Discord, database and heartbeat health. A healthy response can coexist with an unavailable optional model or feed.
 
 ## Model and provider configuration
 
-The existing `CELINE_LLM_URL` specifies the OpenAI-style API base, for example `http://100.94.133.10:5002/v1`. `MODEL_TIMEOUT` is the per-request timeout in seconds. `CELINE_MODEL` selects the primary served model. The following additions are optional.
+For local inference, `CELINE_LLM_URL` specifies a reachable OpenAI-compatible base (for example `http://model-server:8000/v1`); hosted inference instead uses an explicit provider, model, credentials and both USD limits. `MODEL_TIMEOUT` is the per-request timeout in seconds. [Inference configuration](inference.md) is authoritative for provider protocols, named routes, capability flags and budgets. The table below lists legacy local model settings and media integrations; named hosted routes may override these model selections.
 
 | Variable | Purpose |
 | --- | --- |
@@ -34,7 +36,7 @@ The existing `CELINE_LLM_URL` specifies the OpenAI-style API base, for example `
 | `CELINE_YOUTUBE_KEY` | YouTube Data API v3 key for autonomous search and detailed metadata. Public oEmbed metadata is a fallback for a participant-supplied link. |
 | `CELINE_YOUTUBE_CAPTIONS_TOKEN` | Optional OAuth access token with caption-download privileges for the videos it covers. The operator manages token refresh. Listing a track and downloading it require separate requests. |
 
-Independent material is selected from configured feeds and YouTube searches. The default feeds cover evolution, game theory and planetary science. The arXiv feed supplies preprint abstracts. Set each feed’s `id`, HTTPS `url`, `topic` and `reliability` in the world configuration. Optional `hours` overrides polling frequency and `article_hosts` allows exact publisher hostnames for item links. Feed content, feed excerpts, accessible article text, transcripts and title-only metadata carry different coverage labels. The downloader rejects redirects. Use the publisher’s final URL.
+Independent material is selected from configured feeds and YouTube searches. The default feeds cover evolution, game theory and planetary science. The arXiv feed supplies preprint abstracts. Set each feed’s `id`, HTTPS `url`, `topic` and `reliability` in `config/cognition.json`. Optional `hours` overrides polling frequency and `article_hosts` allows exact publisher hostnames for item links. Feed content, feed excerpts, accessible article text, transcripts and title-only metadata carry different coverage labels. Prefer the publisher’s final URL. Public unauthenticated requests can follow at most two redirects subject to the same destination checks; authenticated or parameterized requests reject redirects.
 
 For authorized local captions, mount a directory read-only at `/run/celine-media`. Name each file after the 11-character YouTube video ID with a `.json` extension. The format is an array of timestamped segments, for example `[{"start":0.0,"text":"First statement"}]`. An authorized `.wav` file for the same ID can be transcribed when an audio model is configured. The service does not download a video’s audio. If the available providers cannot supply captions, conversation uses the available metadata. YouTube’s caption download API requires permission to edit the video. [YouTube caption download documentation](https://developers.google.com/youtube/data/reference/rest/v3/captions/download)
 
@@ -55,11 +57,17 @@ Edit [config/cognition.json](../config/cognition.json) for cognition and provide
 | `interest_alpha`, `research_depth` | Engagement updates personal interests with EMA alpha 0.08. Follow a question for at most three investigation steps. |
 | `retention`, `reflection`, `dream_associations` | Control persistent memory encoding/retrieval, nightly consolidation, and generated associations. The existing operational transcript, agreement and delivery ledgers support recovery and participant erasure. |
 | `optional_models` | Disables vision, embeddings, optional audio, autonomous model processing and alternate model selection when false. The primary text model serves the existing chat path. |
-| `working_days`, `memory_limit`, `context_characters` | Temporary visual interpretations expire after seven days. Semantic recall is capped at eight ranked memories by default. Beliefs, episodes, impressions and active recall have reserved space. Serialized data has an 18,000-character budget. Task-specific identity and instructions are added separately. |
+| `working_days`, `memory_limit`, `context_characters` | Temporary visual interpretations expire after seven days. Semantic recall is capped at eight ranked memories by default. Beliefs, episodes, impressions and active recall have reserved space. Serialized data has a 30,000-character shipped budget (`context_characters` in `config/world.json`). Task-specific identity and instructions are added separately. |
 | `retention_threshold`, `importance_weights` | Nightly candidates scoring at least 0.28 receive a semantic retention decision. The six weights cover future usefulness, personal relevance, novelty, significance, recurrence and continuity. Calendar reservations and directly recorded corrections have their own persistence rules. |
 | `images_per_message`, `image_bytes`, `image_pixels`, `urls_per_message` | Defaults of three supported images, 8 MiB per image, 16 million decoded pixels, and three recognized media URLs per message. Image pixels are decoded in memory. Attachment references are cleared after successful processing. |
 | `media_characters`, `chunk_characters` | Retain up to 48,000 characters of accessible material for comprehension. Summarize chunks of 3,500 characters, preserving coverage when only an excerpt fits. |
 | `daily_interaction_calls`, `daily_optional_calls`, `daily_background_calls`, `daily_reflection_calls` | Separate local-day budgets of 1,200 interaction, 160 optional perception/embedding, 80 discovery/reading and 60 reflection/summary calls. Usage includes failed requests and provider-reported token counts. |
+
+## Reading, learning and dreams
+
+RSS polling is acquisition, not learning: configured feed records are discovered and cached without a model call. During eligible reading opportunities the worker selects material, examines available content (including excerpts or abstracts), and interprets it with the configured reading route. With retention enabled, grounded notes can become private memories carrying source identity, URL, coverage and evidence. Interest weights update from examined material, and questions can accumulate support or contradiction and drive future investigations. Neither a discovered item nor a reading interval alone proves that a source was examined or retained. The system changes persistent records and policies, not model weights.
+
+When reflection is enabled, sleep creates opportunities to consolidate the previous day's experiences and scoped conversations. With `dream_associations=true`, the private consolidation can also consider up to eight unsuperseded RSS or YouTube source memories from that period. A model may abstain or propose a tentative association referencing two or three supplied IDs. A retained hypothesis starts at confidence 0.35 and importance 0.4, links to its sources, and can open a research question and an EXPLORE goal. It is not a verified finding or an invented sensory experience. Checkpoints preserve partial work; eligibility, available evidence, retention and model budgets determine whether a dream occurs. See [reflection](../celine/reflection.py), [experience](../celine/experience.py), and the [subjective state guide](subjective-state.md).
 
 ## Persistence and privacy
 
@@ -119,7 +127,9 @@ Set `CELINE_TEST_URL` to the test database DSN. The harness uses simulated
 participant inputs and a capturing transport. Each run writes separate chronological
 dialogue, decision and intention files. Fixture wording only tests the mechanism.
 
-## Previous implementation and baseline verification
+## Historical baseline: intentions and goals
+
+The following implementation inventory and executed checks belong to the earlier intentions/goal revision. Later sections and the [inference release report](release-verification.md) record additional work; do not use these counts as current acceptance results.
 
 | Runtime change | Implementation entry points | Evidence |
 | --- | --- | --- |
@@ -283,7 +293,10 @@ metadata while transcript access remains unavailable for a particular video.
 | `admin.py`, `world.py`, `config/cognition.json`, `docker-compose.yml`, `migrations/007_causal_continuity.sql` | Operator controls, diagnostics and migration. |
 | `tests/test_cognition.py`, `tests/test_protocol.py`, `tests/behavioral_evaluation.py`, `tools/test.py` | Runtime and context regression tests and matched fixture simulations with and without a participant. |
 
-### Verification scope
+### Historical verification scope
+
+These measurements were recorded for the causal-continuity revision, before later migrations and provider changes.
+
 
 `python tools/test.py` exercises migrations, PostgreSQL integration, restart
 recovery, and matched 30-day fixture worlds. Within each seed the participant-free
@@ -375,6 +388,9 @@ Migration `008_visual_artifacts.sql` adds artifact, revision, evidence, and rend
 Participant-level `forget` removes scoped drawings, their revisions and jobs, related intentions, and outbox records. Live Discord history and previously generated database backups have their own retention boundaries. Restrict access to backups and expire them under the deployment's policy.
 
 ### Verification and limits
+
+The following evidence describes the visual-cognition implementation and its fixture coverage; it does not establish present live Discord or model quality.
+
 
 The renderer tests exercise graph layouts, line and bar charts, sketches, editable revisions, invalid inputs and output signatures. Run the same tests without network access using the built image.
 

@@ -1,10 +1,12 @@
 # Cognition Observatory architecture
 
+**Scope:** read API, runtime observation, privacy and coverage boundaries. For installation and key management, see the [operator guide](operator-guide.md). For the historical test record, see [Observatory verification](observatory-verification.md).
+
 ## Ownership and deployment
 
 The existing aiohttp gateway on 8971 owns the HTTP lifecycle. PostgreSQL is authoritative for the simulated world, relationships, retained documents and durable job states. The process owns active Python execution, provider clients, presence and voice. No observatory migration, second database, browser worker, shell command, model call or outbound integration is required. The checked-in modules in `celine/observatory/static` are the deployable browser assets. Native modules, SVG, semantic HTML and system fonts keep this feature independent of the renderer's Node dependencies. The Docker source stage includes them for both gateway variants. The renderer remains on its internal network. Compose retains the read-only root and config mounts, secret volume and host loopback publishing.
 
-The original checkout was a source tree with no Git metadata. The requested operator guide was absent and has been added. The baseline is documented in [verification](observatory-verification.md).
+The original verification workspace had no Git metadata; that historical limitation and its baseline are recorded in [verification](observatory-verification.md). The current architecture is maintained in this guide.
 
 ## Runtime inventory
 
@@ -37,7 +39,7 @@ The public shell serves a fixed asset allowlist. All reads below require a beare
 | POST neighbors | id, depth 1–3 | explicit memory edges, up to 24 nodes and at most 40 candidate edges per round |
 | POST ledger | optional page, table, q, minimum, from, to, global, cursor | up to 24 dated entries with source and composite key. Global search widens sources |
 | POST coverage | table | exact count, storage bytes and recorded time bounds where applicable |
-| POST operations | empty | queue counts, earliest times and daily model limits using the same task groups as Language.meter |
+| POST operations | empty | queue counts, earliest times, daily model limits and aggregate inference-attempt accounting, including estimated hosted expenditure and reservations |
 | POST settings | empty | runtime key, source, category, value and type. Secret integration values are presence-only |
 | POST asset | table visual_revision, id, format png or scene | retained PNG within the configured cap or sanitized editable JSON |
 | GET live | optional Last-Event-ID | authorized server-sent events, maximum eight sockets |
@@ -52,7 +54,7 @@ One fetch stream per tab coalesces registry revisions every 250 ms with ten-seco
 
 ## Configuration, privacy and retention
 
-World merges cognition JSON followed by world JSON and effective timezone and visual overrides. The character loader uses the packaged verbatim card. The identity JSON is reference material outside this runtime projection. Language, voice and bridge read environment settings. The voice overlay supplies device and speech parameters and mounts a model cache. Database credentials come from the dedicated read-only login volume in bundled mode, or from DATABASE_URL or the existing login volume in explicit external mode. Database data and credentials, external networks, audio checkpoints, model servers, webhook receivers, Discord history, host logs and backups have separate lifecycles.
+World merges cognition JSON followed by world JSON and effective timezone and visual overrides. The character loader uses the packaged verbatim card. The packaged identity JSON supplies task-specific prompt fields in `Character.for_task`; the Observatory configuration projection does not expose its contents. Language, voice and bridge read environment settings. The voice overlay supplies device and speech parameters and mounts a model cache. Database credentials come from the dedicated read-only login volume in bundled mode, or from DATABASE_URL or the existing login volume in explicit external mode. Database data and credentials, external networks, audio checkpoints, model servers, webhook receivers, Discord history, host logs and backups have separate lifecycles.
 
 Owner access crosses private, participant and conversation scopes deliberately. Scope fields remain visible, and lower roles receive no participant record views. Masking is a request-level downgrade. The gateway checks Host, Origin and fetch metadata. It sends no CORS grant, disables caching, forbids embedding and limits scripts and styles to packaged files. Text is escaped, provider URLs are inert, and credentials, credential-like fields, known environment secrets and URL queries are scrubbed. A filter cannot identify every secret someone manually types into arbitrary natural language or a drawing. Treat owner exports as confidential. No generic download path exists.
 
@@ -60,7 +62,7 @@ The existing forget command acquires worker locks, deletes scoped records and re
 
 ## Data coverage matrix
 
-All rows below read existing migrations 001–014 without backfill. Each named source has a record view and scoped JSON export except the deliberate exclusions. Owner access is required except for the four diagnostic tables, which also permit a diagnostics key. A persistent source has no additional observatory expiry. Existing parent deletion, supersession, runtime cleanup and scoped erasure continue to apply.
+The catalog covers retained records introduced by migrations 001–014 without backfill. Migration 015 additionally supplies inference-attempt accounting to the aggregate Operations endpoint; individual inference attempts are not a catalog record view. Each named source has a record view and scoped JSON export except the deliberate exclusions. Owner access is required except for the four diagnostic tables, which also permit a diagnostics key. A persistent source has no additional observatory expiry. Existing parent deletion, supersession, runtime cleanup and scoped erasure continue to apply.
 
 | Page | PostgreSQL sources | Coverage and lifetime |
 | --- | --- | --- |

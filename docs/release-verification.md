@@ -1,5 +1,7 @@
 # Universal inference release verification
 
+**Historical release record — universal inference.** The counts and branch/commit identifiers below describe that implementation's recorded verification, not a fresh test of current `main`. For routine setup and live smoke checks, use [inference](inference.md) and [operations](../OPERATIONS.md). Related records: [behavioral investigation](behavioral-investigation.md) and [Observatory verification](observatory-verification.md).
+
 Source branch `feat/bundled-postgresql`, starting commit `797b57d606eeba74858b7c56e0541a40b025b080`. The implementation keeps the original PostgreSQL deployment mode and shipped JSON defaults. Migration 015 adds the inference-attempt ledger and a nullable memory embedding-space field. Route-specific credentials and usage are isolated from cognitive data and the renderer.
 
 | Check | Verification |

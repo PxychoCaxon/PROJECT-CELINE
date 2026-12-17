@@ -1,6 +1,8 @@
 # Operating CELINE locally
 
-Follow the [installation instructions](../README.md). The gateway packages the interface and serves it on [localhost port 8971](http://localhost:8971). Keep Compose’s loopback binding. Direct execution of the Python service listens on all interfaces for container networking. Do not run that listener on an untrusted network.
+**Scope:** read-only local Observatory access and interpreting evidence. For deployment, use [operations](../OPERATIONS.md); for provider accounting, use [inference](inference.md). The Observatory cannot perform maintenance or alter the simulation.
+
+Follow the [installation instructions](../OPERATIONS.md#first-time-installation). The gateway packages the interface and serves it on [localhost port 8971](http://localhost:8971). Keep Compose’s loopback binding. Direct execution of the Python service listens on all interfaces for container networking. Do not run that listener on an untrusted network.
 
 For private tailnet access, set `CELINE_OBSERVATORY_TAILSCALE_HOST` to this machine’s exact MagicDNS name ending in .ts.net without a trailing dot. Rebuild the gateway with your usual Compose files. With HTTPS enabled on the tailnet and port 443 free, run `tailscale serve --bg --https=443 http://127.0.0.1:8971`. Use the resulting HTTPS URL from an authorized tailnet device. Access keys are still required. Keep Funnel disabled. Run `tailscale serve --https=443 off` to stop sharing this listener.
 

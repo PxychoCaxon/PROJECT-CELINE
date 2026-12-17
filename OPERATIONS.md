@@ -1,5 +1,7 @@
 # Project Celine — Installation and operations
 
+**Start here for installation and maintenance.** For exact settings and defaults, use the [configuration reference](config/README.md); for provider credentials and spend limits, use [inference](docs/inference.md). The [cognitive runtime](docs/cognition.md) explains learning and autonomy, the [operator guide](docs/operator-guide.md) covers the read-only Observatory, and the [voice guide](docs/discord-voice.md) covers optional CUDA voice. [Release verification](docs/release-verification.md), [behavioral investigation](docs/behavioral-investigation.md) and [Observatory verification](docs/observatory-verification.md) are historical evidence, not installation steps.
+
 Celine is a fictional character with a daily routine, a memory, and a Discord bot account. She lives in a white research room operated by a research organization. An authorized participant can write to her, arrange a conversation, or ask about her day. If the participant returns tomorrow, Celine has a record of what happened while they were away.
 
 Three parts make that continuity possible. A **scheduler** decides when activities begin and end. **PostgreSQL** records what happened and what Celine agreed to do. A **language model** interprets messages and expresses the recorded circumstances in Celine’s voice. The world advances without a participant message. Reading, reflection and other eligible activities can still make model requests.
@@ -24,7 +26,7 @@ An appointment can also go differently. A required interface check can take prec
 
 ## First-time installation
 
-Run the commands below from the downloaded project directory. You need Docker with Compose 2.30 or newer, a Discord bot account, and either a reachable local inference server or credentials for a supported hosted provider. PostgreSQL 17 and the application run inside Docker. Only optional host-side provisioning and test scripts require Python.
+Run the commands below from the repository root. Preserve the database mode, Compose project name, existing volume names and any selected override files when following commands in this guide. A bare `docker compose` command assumes the correct `COMPOSE_FILE` list is already configured in `.env`. You need Docker with Compose 2.30 or newer, a Discord bot account, and either a reachable local inference server or credentials for a supported hosted provider. PostgreSQL 17 and the application run inside Docker. Only optional host-side provisioning and test scripts require Python.
 
 ### 1. Choose the database deployment
 
@@ -62,7 +64,7 @@ MODEL_TIMEOUT=45
 CELINE_DB_MODE=bundled
 ```
 
-`model-server` is an example hostname. Supply the API base URL your container can reach. Celine uses `GET /models` for discovery and `POST /chat/completions` for inference, relative to that base. For structured tasks, the model must return a complete JSON object. Celine extracts it from supported thinking wrappers and Markdown fences before validating it. `MODEL_TIMEOUT` is a positive integer in seconds and applies to **each request**. One reply can involve separate requests for interpretation, composition, and validation. For hosted inference, select a provider, set its API key and model, and configure explicit daily and monthly spend limits. See the [inference setup guide](docs/inference.md).
+`model-server` is an example hostname. Supply the API base URL your container can reach. For the local OpenAI-compatible route, Celine uses `GET /models` when a model ID must be discovered and `POST /chat/completions` for text inference, relative to that base. Hosted routes use their provider-specific protocols and explicit model IDs. For structured tasks, the model must return a complete JSON object. Celine extracts it from supported thinking wrappers and Markdown fences before validating it. `MODEL_TIMEOUT` is a positive integer in seconds and applies to **each request**. One reply can involve separate requests for interpretation, composition, and validation. For hosted inference, select a provider, set its API key and model, and configure explicit daily and monthly spend limits. See the [inference setup guide](docs/inference.md).
 
 ### Local CELINE interface
 
@@ -84,6 +86,8 @@ A healthy container has database access, a recent scheduler heartbeat, and a con
 
 ### Optional connection settings
 
+For drawings, set `CELINE_VISUAL_ENABLED=true` in `.env` and run `docker compose up -d --build`; the internal renderer is already part of the base deployment, and no profile flag is required. For voice, append `compose.voice.yml` to the selected Compose file list, set the voice flag and channel, and provision checkpoints as described in the [voice guide](docs/discord-voice.md). Hosted inference does not require the CUDA voice overlay.
+
 | Variable | Default or behavior |
 | --- | --- |
 | `CELINE_MODEL` | Optional local discovery uses the first served ID. Hosted inference requires an explicit model ID. |
@@ -93,7 +97,7 @@ A healthy container has database access, a recent scheduler heartbeat, and a con
 | `CELINE_PROACTIVE_CHANNELS` | Further limits where Celine can initiate contact. Ordinary channel and participant authorization still applies. |
 | `CELINE_FORWARD_WEBHOOK`, `CELINE_WEBHOOK_URL`, `CELINE_INGEST_SECRET` | Forwarding defaults to off. Enable it to mirror incoming messages to an external observer. The receiver authenticates the `X-Celine-Secret` header and can deduplicate on `discord_message_id`. Celine already sends her own replies. |
 | `CELINE_CONTROL_SECRET` | Authenticates the optional `POST /presence` interface. This route accepts the presence corresponding to the current world state. A conflicting request receives HTTP 409. |
-| `CELINE_USER_NAME` | Put your username here. This will replace all `{{user}}` fields in the character cards. |
+| `CELINE_USER_NAME` | Optional character-name substitution when set in the gateway process environment; defaults to `the assigned participant`. The standard Compose file does not forward this variable from `.env`; use a local Compose environment override if needed. This does not change Discord authorization. |
 
 For server conversations, enable **Message Content Intent** under the application’s **Bot → Privileged Gateway Intents** settings. Grant the bot **View Channel**, **Send Messages**, and **Read Message History** in the selected channel. Multiple authorized accounts share one Celine and one calendar. Conversation and fact retrieval use both the participant ID and the channel ID.
 
@@ -124,7 +128,7 @@ On entering a reading or rest interval, Celine can consider a DM about an ongoin
 
 For each recent message, a warmth cue is +1 for explicit appreciation, -1 for distancing language, or 0 for neutral wording. Its weight is `w = exp(-age_days / 7)`. Smoothed warmth is `W = (1 + sum(w * (1 + cue)/2)) / (2 + sum(w))`. Reciprocity is `R = (1 + answered) / (2 + opportunities)`, counting delivered discretionary messages in the last month that had a full day to receive a reply. These English-language signals approximate interaction patterns.
 
-Purpose strength is `P = fact_confidence * exp(-age_days / 14)`. The score `S = 0.4P + 0.3W + 0.3R` must reach `checkin_threshold` (default 0.59). A seeded daily draw per participant must also fall below `S * checkin_chance` (default 0.4). Recent contact, pending delivery, quiet hours, opt-outs, distancing cues, and imminent appointments can suppress outreach. The default cooldown is 96 hours. A persistent ledger reserves topics before wording is generated. Normalized topic labels, substantial label overlap and identical source facts suppress repeat check-ins across restarts. Paraphrases with unrelated labels can escape matching.
+Purpose strength is `P = fact_confidence * exp(-age_days / 14)`. The score `S = 0.4P + 0.3W + 0.3R` must reach `checkin_threshold` (default 0.45). A seeded daily draw per participant must also fall below `S * checkin_chance` (default 0.85). Recent contact, pending delivery, quiet hours, opt-outs, distancing cues, and imminent appointments can suppress outreach. The default cooldown is 96 hours. A persistent ledger reserves topics before wording is generated. Normalized topic labels, substantial label overlap and identical source facts suppress repeat check-ins across restarts. Paraphrases with unrelated labels can escape matching.
 
 Set `personal_checkins` to false to disable personal outreach independently of appointments. Edit `presence_variants` to change the public phrases associated with each activity. The seed and interval start keep a phrase stable for that interval.
 
@@ -172,9 +176,9 @@ The `DISCORD` instructions in [celine/language.py](celine/language.py) define me
 
 | Edited item | How to load it |
 | --- | --- |
-| `config/world.json` | Run `docker compose restart celine-discord-gateway`. Compose mounts this file into the container and the application reads it at startup. |
+| `config/world.json`, `config/cognition.json` | Run `docker compose up -d --force-recreate celine-discord-gateway`. Both files are mounted read-only and loaded at process startup; recreating the gateway also refreshes a bind mount after an atomic file replacement. |
 | `.env` | Run `docker compose up -d` to recreate the service with changed environment values. |
-| Python, character card, dependency pins, or SQL migrations | Run `docker compose up -d --build --wait` to build and start the updated image. |
+| Python, character card, `config/identity.v1.json`, dependency pins, or SQL migrations | Run `docker compose up -d --build --wait` to build and start the updated image. |
 
 Use `celine.admin inspect` to check the current interval and the reason for its selection. A weighted activity may appear later in the day. For repeatable checks of a particular boundary, use the virtual clock in the test suite.
 

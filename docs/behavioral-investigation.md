@@ -1,5 +1,7 @@
 # CELINE behavioral investigation
 
+**Historical investigation — 14 December 2026.** This preserves the original incident evidence, repair inventory, test results and proposals. It is not a current deployment report, and the ranked proposals are not promises of implemented features. For current behavior see [cognitive runtime](cognition.md), [operations](../OPERATIONS.md) and [voice](discord-voice.md); for later verification see [inference release verification](release-verification.md). Commands below refer to the original isolated investigation environment and must not be copied into a live installation without adapting the deployment mode.
+
 14 December 2026 · Windows workspace and Docker deployment · Asia/Kolkata
 
 ## A. How behavior reaches the participant

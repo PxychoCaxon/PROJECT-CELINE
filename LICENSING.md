@@ -17,3 +17,5 @@ Unless explicitly stated otherwise, this license applies to all original project
 ## Third-Party Material
 
 Third-party dependencies and assets retain their respective licenses and copyright notices. Their inclusion does not supersede or modify their original licensing terms.
+
+The optional CUDA voice deployment downloads separately licensed checkpoints; the AGPL does not grant rights to those weights. The pinned OmniVoice weights are CC BY-NC, its code is Apache-2.0, its bundled Higgs tokenizer has its own license, and the pinned Faster Whisper checkpoint is MIT. Review the exact upstream license links and acceptance procedure in the [voice operator guide](docs/discord-voice.md#provision-checkpoints-and-start) before provisioning or redistributing them. Third-party inference services and other dependencies may impose separate terms.

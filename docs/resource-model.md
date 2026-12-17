@@ -1,6 +1,6 @@
 # CELINE inference and resource model
 
-Baseline commit: `797b57d606eeba74858b7c56e0541a40b025b080`.
+**Scope:** analytical workload and cost planning. Baseline commit for the recorded measurements: `797b57d606eeba74858b7c56e0541a40b025b080`. The equations and shipped settings can guide planning, but fixture results and illustrative tariffs are historical, not a current benchmark or provider price quote. Use [configuration](../config/README.md) for exact current defaults and [inference](inference.md) for enforceable route limits.
 
 ## Inference inventory
 

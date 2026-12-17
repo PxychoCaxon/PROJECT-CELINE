@@ -1,5 +1,7 @@
 # Discord voice operator guide
 
+**Scope:** optional local CUDA speech, private Discord voice and operational acceptance. Text-only CELINE does not need CUDA or voice checkpoints. Preserve the database mode, Compose project name, existing volume names and any selected override files when following commands in this guide. A bare `docker compose` command assumes the correct `COMPOSE_FILE` list is already configured in `.env`.
+
 ## Configure the gateway
 
 1. Complete the [base setup](../OPERATIONS.md#first-time-installation) for the bot, PostgreSQL,
@@ -33,6 +35,8 @@ CELINE_VOICE_CUDA_DEVICE=0
 CELINE_VOICE_COMPUTE=int8_float16
 CELINE_VOICE_TTS_STEPS=16
 ```
+
+The above file list assumes bundled PostgreSQL. For an existing external database, use `COMPOSE_FILE=docker-compose.yml,compose.external-db.yml,compose.voice.yml` with `CELINE_DB_MODE=external`; do not replace the database overlay with the voice overlay.
 
 ## Provision checkpoints and start
 
@@ -71,8 +75,8 @@ in `.env` so future rebuilds continue to use the voice image. To explicitly
 rebuild and recreate just the gateway with the overlay, run:
 
 ```sh
-docker compose -f docker-compose.yml -f compose.voice.yml up -d --build celine-discord-gateway
-docker compose -f docker-compose.yml -f compose.voice.yml exec celine-discord-gateway python -c "import voice_recv_dave"
+docker compose up -d --build celine-discord-gateway
+docker compose exec celine-discord-gateway python -c "import voice_recv_dave"
 ```
 
 Choose a default synthesized design with `CELINE_VOICE_DESIGN`. An optional
@@ -94,10 +98,10 @@ of the invitation when she joins.
 
 Ask Celine to disconnect in voice or DM, or leave the channel. The connection
 also ends on inactivity or if the schedule requires her to leave.
-`CELINE_VOICE_WAIT_SECONDS` controls how long requests can wait. An autonomous
+`CELINE_VOICE_WAIT_SECONDS` controls how long requests can wait (default 900 seconds). An autonomous
 invitation can expire earlier under its originating intention.
-`CELINE_VOICE_INACTIVITY_SECONDS` controls conversational inactivity.
-`CELINE_VOICE_ENERGY_THRESHOLD` sets the minimum RMS before WebRTC VAD recognizes
+`CELINE_VOICE_INACTIVITY_SECONDS` controls conversational inactivity (default 180 seconds).
+`CELINE_VOICE_ENERGY_THRESHOLD` (default 0.012) sets the minimum RMS before WebRTC VAD recognizes
 a frame as active. Discord packet loss, codec buffering, echo, and client
 voice-activation settings can affect capture. Headphones help avoid audible
 playback being picked up by the participant's microphone.

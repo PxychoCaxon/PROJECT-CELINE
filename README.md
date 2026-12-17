@@ -436,7 +436,7 @@ Start with [installation and operations](OPERATIONS.md#first-time-installation).
 | [Discord voice](docs/discord-voice.md) | Voice channel, GPU and checkpoint requirements |
 | [Local operator guide](docs/operator-guide.md) | Observatory access, evidence inspection and privacy |
 | [Observatory architecture](docs/observatory.md) | Frontend, read boundaries and process ownership |
-| [Verification report](docs/observatory-verification.md) | Recorded tests, screenshots and outstanding release limitations |
+| [Verification report](docs/observatory-verification.md) · [Behavioral investigation](docs/behavioral-investigation.md) · [Inference release verification](docs/release-verification.md) | Recorded tests, screenshots and outstanding release limitations |
 | [Character identity](config/identity.v1.json) | Versioned identity and voice; [canonical card](celine_original_verbatim.json) |
 
 ### The machinery beneath the room
@@ -668,3 +668,4 @@ These rules are only the quantitative part of CELINE. Semantic interpretation, r
 ## License
 
 CELINE is licensed under the [GNU Affero General Public License v3.0](LICENSE). This license covers all original software, character definitions, fictional settings, and accompanying documentation. Third-party material retains its respective licenses.
+[Licensing and attribution](LICENSING.md)

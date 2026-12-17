@@ -1,5 +1,7 @@
 # Subjective state and conversational decisions
 
+**Scope:** cognitive state, appraisal, action selection and the provenance of later decisions. For current setup, see [operations](../OPERATIONS.md) and [cognitive runtime](cognition.md). The verification run near the end is historical.
+
 The inbox and the background workers update the same versioned cognitive journal. PostgreSQL owns the current state, the event queue, and the decision used by dispatch. Existing records remain the sources for world facts, private experiences, appointments, evidence, and delivery receipts.
 
 ## Lifecycle
@@ -34,9 +36,9 @@ Scheduled assessments record the versioned protocol, stimulus, conditions, submi
 
 ## Deployment and inspection
 
-Rebuild the application image and restart the existing gateway. Startup applies [migration 006](../migrations/006_subjective_state.sql) with the existing migration checks and advisory lock. It adds the state, event, transition and assessment follow-up tables, activity pause fields, and the optional link from outbox to cognition. Existing outbox rows keep their earlier rendering path. Initialization can seed a recent verified private experience and otherwise starts without invented history. Existing goals, needs and memories are available through the regular queries.
+Rebuild the application image and restart the existing gateway. Startup applies all outstanding migrations (currently through [015](../migrations/015_inference_attempts.sql)) with checksum validation and the existing advisory lock. [Migration 006](../migrations/006_subjective_state.sql) introduced the subjective-state schema. It adds the state, event, transition and assessment follow-up tables, activity pause fields, and the optional link from outbox to cognition. Existing outbox rows keep their earlier rendering path. Initialization can seed a recent verified private experience and otherwise starts without invented history. Existing goals, needs and memories are available through the regular queries.
 
-The image includes [the versioned identity profile](../config/identity.v1.json). Its research setting, dispositions and voice derive from sections 1, 2 and 4 of the original card. Discord prompts use the relevant parts while the original stays available as the canonical reference. No new environment variables are required.
+The image includes [the versioned identity profile](../config/identity.v1.json). Its research setting, dispositions and voice derive from sections 1, 2 and 4 of the original card. Discord prompts use the relevant parts while the original stays available as the canonical reference. Subjective state has no independent environment flag; provider selection and the simulation's policy still follow [inference configuration](inference.md) and the [JSON reference](../config/README.md).
 
 Run the existing `python -m celine.admin inspect` command in the gateway container to inspect the private state, event backlog, recent transitions and assessment follow-ups. Maintainers can trace a reply from `outbox.cognition_id` through `cognitive_transition` to `cognitive_event` and its source in the journal. Internal state is excluded from the public health endpoint and ordinary wording.
 
@@ -48,7 +50,9 @@ Semantic appraisal and communicative planning share the existing interpretation 
 
 The fixture evidence establishes the causal path and persistence. Conversational naturalness, identity fidelity, latency on the deployed model, and a blinded comparison of the architectural variants still require live-model evaluation.
 
-### Verification run
+### Historical verification run
+
+These figures describe the original migration-006 implementation, not a test run of the current repository.
 
 The disposable PostgreSQL 17 run passed 63 unit and integration tests and recovered a committed reply, a reading checkpoint, a future appointment, and a partial reflection in a replacement application container. Ruff and Python compilation passed. The model endpoint failed discovery from the host and timed out from the application image, so live evaluation produced no transcripts.
 

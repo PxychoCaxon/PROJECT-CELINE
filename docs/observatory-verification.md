@@ -1,5 +1,7 @@
 # CELINE observatory verification
 
+**Historical verification — 15 December 2026.** Results, screenshots, image hashes and acceptance limitations refer to the recorded local candidate, not a new run against current `main`. Use the [operator guide](operator-guide.md) and [architecture](observatory.md) for current instructions. Baseline-dependent reproduction commands require the archived source or images described below.
+
 15 December 2026 · Local Docker Desktop, Linux gateway image, PostgreSQL 17 and Chromium. Release acceptance remains open.
 
 ## Revisions
