@@ -16,14 +16,6 @@ During an assessment, Celine works from observations, selects a strategy, and su
 
 Set `CELINE_VISUAL_ENABLED=true` in `.env` and run `docker compose up -d --build` to enable drawings in Discord. Ask Celine to “draw me a cat,” “sketch a house by a river,” or “chart your recorded assessment scores.” Celine can send a PNG, revise the drawing in conversation, and provide the editable `.excalidraw` file on request. She can also make evidence-linked drawings from readings or assessments and keep them private. [Visual cognition setup and operating guide](docs/cognition.md#visual-cognition)
 
-## An evening with Celine
-
-Suppose Celine is reading at 7:40 PM. You ask whether she can talk tomorrow at 8 PM. The application interprets the invitation, checks her calendar, and reserves the time if she accepts and the interval is free. A confirmation corresponds to a saved appointment. If you say “at eight” and the conversation leaves morning or evening unclear, she can ask you to clarify.
-
-You can close Discord. When the agreed time arrives, the scheduler gives the appointment priority over reading, changes her activity to waiting, and queues an arrival message. Your reply during the window records your attendance. When the window ends, the application checks whether you attended and whether Celine delivered an arrival or reply before marking the conversation fulfilled. Later, she can refer to that meeting even after the original exchange has left her recent chat history.
-
-An appointment can also go differently. A required interface check can take precedence and leave Celine unavailable. In that case the database records the check, the missed meeting, and a follow-up due after the check ends. Those records supply the reason for her later explanation.
-
 ## First-time installation
 
 Run the commands below from the repository root. Preserve the database mode, Compose project name, existing volume names and any selected override files when following commands in this guide. A bare `docker compose` command assumes the correct `COMPOSE_FILE` list is already configured in `.env`. You need Docker with Compose 2.30 or newer, a Discord bot account, and either a reachable local inference server or credentials for a supported hosted provider. PostgreSQL 17 and the application run inside Docker. Only optional host-side provisioning and test scripts require Python.
