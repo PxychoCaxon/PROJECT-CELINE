@@ -60,22 +60,26 @@ def main():
         test_image = project + ":local"
         override = Path(directory) / "test.yml"
         override.write_text("services:\n  celine-discord-gateway:\n    image: " + test_image + "\n", encoding="utf-8")
+        external_test = Path(directory) / "existing-login.yml"
+        external_test.write_text(
+            "volumes:\n  db-login-legacy:\n    name: " + project + "_db-login\n", encoding="utf-8"
+        )
         base = ["docker", "compose", "--project-name", project, "--env-file",
                 str(env_file), "-f", "docker-compose.yml"]
 
-        def run(*args, overlay=(), mode="bundled", capture=False, test=False):
+        def run(*args, overlay=(), mode="bundled", capture=False, test=False, options=None):
             command = base[:]
             for file in overlay:
                 command += ["-f", file]
             if test:
                 command += ["-f", str(override)]
             return subprocess.run(command + list(args), cwd=ROOT, check=True,
-                                  env={**env, "CELINE_DB_MODE": mode},
+                                  env={**env, "CELINE_DB_MODE": mode, **(options or {})},
                                   text=True, stdout=subprocess.PIPE if capture else None)
 
-        def config(*overlay, mode="bundled"):
+        def config(*overlay, mode="bundled", options=None):
             return json.loads(run("config", "--format", "json",
-                                  overlay=overlay, mode=mode, capture=True).stdout)
+                                  overlay=overlay, mode=mode, capture=True, options=options).stdout)
 
         for overlay in ((), ("compose.voice.yml",)):
             cfg = config(*overlay)
@@ -96,14 +100,37 @@ def main():
             assert next(v for v in gateway["volumes"] if v["target"] == "/run/celine-db")["source"] == "db-login-legacy"
             for name in ("postgres", "db-bootstrap"):
                 assert name not in cfg["services"] or "bundled-db-disabled" in cfg["services"][name]["profiles"]
+        hosted = {
+            "CELINE_LLM_URL": "",
+            "CELINE_LLM_PROVIDER": "google",
+            "CELINE_MODEL": "fixture",
+            "CELINE_LLM_API_KEY": "not-a-real-api-key",
+            "CELINE_READING_API_KEY": "not-a-real-reading-key",
+            "CELINE_INFERENCE_DAILY_USD": "0.16",
+            "CELINE_INFERENCE_MONTHLY_USD": "5",
+            "CELINE_INFERENCE_ROUTES": json.dumps(
+                {"primary": {"context_tokens": 131072, "input_usd_per_million": 0.25, "output_usd_per_million": 1.5}}
+            ),
+        }
+        services = config(options=hosted)["services"]
+        gateway = services["celine-discord-gateway"]
+        assert all(gateway["environment"].get(key, "") == value for key, value in hosted.items())
+        assert "gpus" not in gateway and "devices" not in gateway
+        for name, service in services.items():
+            if name != "celine-discord-gateway":
+                assert not set(hosted) & service.get("environment", {}).keys()
+
         try:
             run("up", "-d", "--wait", "--wait-timeout", "180", "postgres", test=True)
             run("build", "celine-discord-gateway", test=True)
 
-            def smoke(mode):
+            def smoke(mode, *, external=False):
                 result = run("run", "--rm", "--no-deps", "celine-discord-gateway",
                              "python", "-c", "MODE=" + repr(mode) + "\n" + SMOKE,
-                             capture=True, test=True)
+                             capture=True, test=True,
+                             mode="external" if external else "bundled",
+                             overlay=("compose.external-db.yml", external_test) if external else (),
+                             options={"CELINE_DB_NETWORK": project + "_database"} if external else None)
                 return next(line for line in result.stdout.splitlines()
                             if line.startswith("credential-sha256="))
 
@@ -111,7 +138,8 @@ def main():
             run("down", test=True)
             run("up", "-d", "--wait", "--wait-timeout", "180", "postgres", test=True)
             assert smoke("recover") == before
-            print("Bundled database deployment checks passed.")
+            assert smoke("recover", external=True) == before
+            print("Bundled database and external database reuse checks passed.")
         finally:
             try:
                 run("down", "-v", "--remove-orphans", test=True)

@@ -5,6 +5,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from datetime import timedelta
 import json
+from math import ceil
 from pathlib import Path
 import random
 
@@ -15,6 +16,7 @@ from celine.autonomy import poll_opportunities
 from celine.engine import Engine
 from celine.experience import store_item
 from celine.language import Character, Language
+from celine.inference import textual_bound
 from celine import mental_state
 from celine.workers import Workers
 from tests.test_cognition import CognitivePipeline, FixtureModel
@@ -83,10 +85,20 @@ class MeterPool:
         return await self.c.execute(*args)
 
 
-async def evaluate(seed, live=False, output=None, participant=True, institution_capacity=2):
+def ranges(samples):
+    if not samples:
+        return None
+    values = sorted(samples)
+    return {**{name: values[ceil(len(values) * q) - 1]
+               for name, q in (("p50", .50), ("p95", .95), ("p99", .99))},
+            "max": values[-1], "count": len(values)}
+
+
+async def evaluate(seed, live=False, output=None, participant=True, institution_capacity=2, *, days=30, tokenizer=None):
     case = CognitivePipeline("test_discovery_shared_through_normal_dispatch")
     await case.asyncSetUp()
     runner = None
+    input_bounds, token_counts = [], []
     try:
         async with aiohttp.ClientSession() as session:
             gateway = (
@@ -103,7 +115,11 @@ async def evaluate(seed, live=False, output=None, participant=True, institution_
 
                 async def completion(req):
                     payload = await req.json()
-                    data = json.loads(payload["messages"][-1]["content"])
+                    messages = payload["messages"]
+                    input_bounds.append(textual_bound(messages, gateway.resolve_route("wording"), 0).input)
+                    if tokenizer:
+                        token_counts.append(sum(len(tokenizer.encode_ordinary(row["content"])) for row in messages))
+                    data = json.loads(messages[-1]["content"])
                     if "draft" in data:
                         content = "YES"
                     elif "reason_for_message" in data:
@@ -181,7 +197,7 @@ async def evaluate(seed, live=False, output=None, participant=True, institution_
                 "back now",
                 "does that still look convincing?",
             ]
-            for day in range(30):
+            for day in range(days):
                 if day in (8, 19):
                     case.e = Engine(case.world, "test-card")
                     case.worker = Workers(
@@ -259,7 +275,9 @@ async def evaluate(seed, live=False, output=None, participant=True, institution_
 
             metrics = {
                 "seed": seed,
-                "days": 30,
+                "days": days,
+                "dialogue_input_byte_bounds": ranges(input_bounds),
+                "dialogue_fixture_text_tokens": ranges(token_counts),
                 "experiences": await groups("experience", "kind"),
                 "significant_interpreted": await c.fetchval(
                     "SELECT count(*) FROM experience WHERE processed_at IS NOT NULL AND significance >= $1",
@@ -393,18 +411,28 @@ async def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--counterfactual", action="store_true")
     parser.add_argument("--institutional-counterfactual", action="store_true")
+    parser.add_argument("--days", type=int, choices=(1, 7, 30), default=30)
+    parser.add_argument("--tokenizer", help="optional tiktoken encoding for fixture messages")
     args = parser.parse_args()
+    tokenizer = None
+    if args.tokenizer:
+        import tiktoken
+        tokenizer = tiktoken.get_encoding(args.tokenizer)
+    options = {"days": args.days, "tokenizer": tokenizer}
     for seed in args.seed or [17, 83]:
         if args.institutional_counterfactual:
-            funded = await evaluate(seed, args.live, args.output, participant=False)
+            funded = await evaluate(seed, args.live, args.output, participant=False, **options)
             constrained = await evaluate(seed, args.live, args.output / "constrained" if args.output else None,
-                                         participant=False, institution_capacity=0)
+                                         participant=False, institution_capacity=0, **options)
             assert funded["identity_hash"] == constrained["identity_hash"]
             assert funded["applied_institutional_offers"] > constrained["applied_institutional_offers"] == 0
             continue
-        present = await evaluate(seed, args.live, args.output)
+        present = await evaluate(seed, args.live, args.output, **options)
         if args.counterfactual:
-            absent = await evaluate(seed, args.live, args.output / "absent" if args.output else None, participant=False)
+            absent = await evaluate(seed, args.live, args.output / "absent" if args.output else None, participant=False, **options)
+            assert absent["deliveries"] == {}
+            if args.days != 30:
+                continue
             assert absent["assessment_episodes"] > 0 and absent["private_actions"] > 0
             assert absent["causal_assessments"] > 0 and absent["strategy_attempts"] > 0
             assert absent["development_revisions"] > 0

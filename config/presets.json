@@ -1,0 +1,84 @@
+{
+  "cloud-economy": {
+    "cognition": {
+      "daily_interaction_calls": 34,
+      "daily_optional_calls": 10,
+      "daily_background_calls": 15,
+      "daily_reflection_calls": 14,
+      "daily_autonomous_calls": 15,
+      "rss_sessions": 1,
+      "youtube_sessions": 0,
+      "web_sessions": 0
+    },
+    "world": {}
+  },
+  "balanced": {
+    "cognition": {
+      "daily_interaction_calls": 104,
+      "daily_optional_calls": 26,
+      "daily_background_calls": 32,
+      "daily_reflection_calls": 18,
+      "daily_autonomous_calls": 26
+    },
+    "world": {}
+  },
+  "local-inference": {
+    "cognition": {
+      "daily_interaction_calls": 104,
+      "daily_optional_calls": 26,
+      "daily_background_calls": 32,
+      "daily_reflection_calls": 18,
+      "daily_autonomous_calls": 26
+    },
+    "world": {}
+  },
+  "high-autonomy": {
+    "cognition": {
+      "daily_interaction_calls": 65,
+      "daily_optional_calls": 24,
+      "daily_background_calls": 47,
+      "daily_reflection_calls": 30,
+      "daily_autonomous_calls": 70,
+      "max_active_goals": 7,
+      "daily_new_goals": 3
+    },
+    "world": {}
+  },
+  "research-intensive": {
+    "cognition": {
+      "daily_interaction_calls": 60,
+      "daily_optional_calls": 25,
+      "daily_background_calls": 89,
+      "daily_reflection_calls": 30,
+      "daily_autonomous_calls": 53,
+      "rss_sessions": 4,
+      "youtube_sessions": 2,
+      "web_sessions": 2,
+      "research_depth": 4
+    },
+    "world": {}
+  },
+  "interaction-intensive": {
+    "cognition": {
+      "daily_interaction_calls": 357,
+      "daily_optional_calls": 108,
+      "daily_background_calls": 32,
+      "daily_reflection_calls": 25,
+      "daily_autonomous_calls": 38
+    },
+    "world": {}
+  },
+  "full-multimodal": {
+    "cognition": {
+      "daily_interaction_calls": 155,
+      "daily_optional_calls": 99,
+      "daily_background_calls": 40,
+      "daily_reflection_calls": 25,
+      "daily_autonomous_calls": 38,
+      "visual_enabled": true,
+      "visual_daily_model_calls": 20,
+      "visual_daily_renders": 24
+    },
+    "world": {}
+  }
+}

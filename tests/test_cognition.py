@@ -1343,9 +1343,14 @@ class CognitivePipeline(DatabaseCase):
         day0 = self.t.astimezone(self.world.zone).date()
         failures = 0
         for day in range(30):
-            self.t = self.world.day(day0 + day * DAY)[-1].start + MINUTE
-            await self.tick()
+            slots = self.world.day(day0 + day * DAY)
             if day % 5 == 0:
+                # Start a reading fixture with room left in the current local day.
+                # A final weighted slot can be only a minute long.
+                eligible = next(slot for slot in slots if slot.kind in ("rest", "read")
+                                and slot.start > self.t and slot.end - slot.start > 2 * MINUTE)
+                self.t = eligible.start
+                await self.tick()
                 await store_item(self.c, article(day), self.t)
                 await self.reading_slot()
                 self.model.down = True
@@ -1355,6 +1360,8 @@ class CognitivePipeline(DatabaseCase):
                     failures += 1
                 self.model.down = False
                 await self.run_read("rss")
+            self.t = slots[-1].start + MINUTE
+            await self.tick()
             self.t = self.world.day(day0 + (day + 1) * DAY)[1].start + MINUTE
             await self.tick()
             runs = await self.c.fetch(

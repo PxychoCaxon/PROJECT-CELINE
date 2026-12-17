@@ -2,11 +2,11 @@
 
 Celine is a fictional character with a daily routine, a memory, and a Discord account. She lives in a white research room operated by a research organization. An authorized participant can write to her, arrange a conversation, or ask about her day. If the participant returns tomorrow, Celine has a record of what happened while they were away.
 
-Three parts make that continuity possible. A **scheduler** decides when activities begin and end. **PostgreSQL** records what happened and what Celine agreed to do. A **language model** interprets messages and expresses the recorded circumstances in Celine’s voice. With the application running, an entire day can pass without a message or a model request.
+Three parts make that continuity possible. A **scheduler** decides when activities begin and end. **PostgreSQL** records what happened and what Celine agreed to do. A **language model** interprets messages and expresses the recorded circumstances in Celine’s voice. The world advances without a participant message. Reading, reflection and other eligible activities can still make model requests.
 
 [First-time installation](#first-time-installation) · [How a conversation works](#how-a-conversation-works) · [Changing the simulation](#changing-the-simulation) · [Operating the service](#operating-the-service) · [Developer guide](#developer-guide)
 
-[Cognitive runtime, provider configuration and troubleshooting](docs/cognition.md)
+[Cognitive runtime and troubleshooting](docs/cognition.md) · [Inference providers](docs/inference.md) · [Configuration manual](config/README.md)
 
 [Subjective state, assessment follow-ups and decision recovery](docs/subjective-state.md)
 
@@ -24,7 +24,7 @@ An appointment can also go differently. A required interface check can take prec
 
 ## First-time installation
 
-Run the commands below from the downloaded project directory. You need Docker with Compose 2.30 or newer, a Discord bot account, and an OpenAI-compatible model server reachable **from the application container**. PostgreSQL 17 and the application run inside Docker. Only optional host-side provisioning and test scripts require Python.
+Run the commands below from the downloaded project directory. You need Docker with Compose 2.30 or newer, a Discord bot account, and either a reachable local inference server or credentials for a supported hosted provider. PostgreSQL 17 and the application run inside Docker. Only optional host-side provisioning and test scripts require Python.
 
 ### 1. Choose the database deployment
 
@@ -62,7 +62,7 @@ MODEL_TIMEOUT=45
 CELINE_DB_MODE=bundled
 ```
 
-`model-server` is an example hostname. Supply the API base URL your container can reach. Celine uses `GET /models` for discovery and `POST /chat/completions` for inference, relative to that base. For structured tasks, the model must return a complete JSON object. Celine extracts it from supported thinking wrappers and Markdown fences before validating it. `MODEL_TIMEOUT` is a positive integer in seconds and applies to **each request**. One reply can involve separate requests for interpretation, composition, and validation. The supplied client sends no model API key. Choose an endpoint that accepts requests from this deployment.
+`model-server` is an example hostname. Supply the API base URL your container can reach. Celine uses `GET /models` for discovery and `POST /chat/completions` for inference, relative to that base. For structured tasks, the model must return a complete JSON object. Celine extracts it from supported thinking wrappers and Markdown fences before validating it. `MODEL_TIMEOUT` is a positive integer in seconds and applies to **each request**. One reply can involve separate requests for interpretation, composition, and validation. For hosted inference, select a provider, set its API key and model, and configure explicit daily and monthly spend limits. See the [inference setup guide](docs/inference.md).
 
 ### Local CELINE interface
 
@@ -80,13 +80,13 @@ docker compose exec celine-discord-gateway python -m celine.admin smoke
 docker compose exec celine-discord-gateway python -m celine.admin inspect
 ```
 
-A healthy container has database access, a recent scheduler heartbeat, and a connected Discord Gateway. The smoke check also queries the model list. The inspection command shows the current activity, its start and end times, its selection reason, recent events, and delivery state. To verify the complete path through inference and Discord, send Celine a DM from the authorized account. “What were you doing?” is a useful first question. During sleep or a required assessment, the message can remain queued until she becomes available.
+A healthy container has database access, a recent scheduler heartbeat, and a connected Discord Gateway. The smoke check queries the local model list or checks the hosted route configuration without a paid call. The inspection command shows the current activity, its start and end times, its selection reason, recent events, and delivery state. To verify the complete path through inference and Discord, send Celine a DM from the authorized account. “What were you doing?” is a useful first question. During sleep or a required assessment, the message can remain queued until she becomes available.
 
 ### Optional connection settings
 
 | Variable | Default or behavior |
 | --- | --- |
-| `CELINE_MODEL` | Uses the first model ID returned by discovery. Set an exact served ID to select a particular model. |
+| `CELINE_MODEL` | Optional local discovery uses the first served ID. Hosted inference requires an explicit model ID. |
 | `CELINE_TIMEZONE` | Compose supplies `Asia/Kolkata`. Set an IANA zone such as `Europe/London` to change local routine times and the interpretation of appointments. |
 | `CELINE_DM_ENABLED`, `CELINE_ALLOWED_DM_CHANNEL_ID` | DMs are enabled by default. A DM channel ID restricts the destination and lets the bridge locate that channel when recovering missed messages. |
 | `CELINE_ALLOWED_GUILDS`, `CELINE_ALLOWED_CHANNELS` | Set both lists to enable server conversations. Guild means Discord server. The sender must also be in `CELINE_ALLOWED_USER_ID`. The ID lists accept comma-separated values. |
