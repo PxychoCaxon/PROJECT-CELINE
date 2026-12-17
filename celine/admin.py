@@ -8,6 +8,7 @@ import aiohttp
 
 from .db import open_pool
 from .language import Character, Language
+from .knowledge import embedding_parts
 from .world import World
 from .vision import Vision
 from .visual_store import Renderer, erase
@@ -113,18 +114,19 @@ async def run(args):
             async with aiohttp.ClientSession() as session:
                 gateway = Language.from_env(session, Character(), World())
                 gateway.pool = pool
-                report = {}
+                report = gateway.diagnostics()
                 report["visual_renderer"] = await Renderer(gateway.world, session).health()
                 try:
                     report["text_model"] = await gateway.discover()
                 except Exception as exc:
                     report["text_model"] = type(exc).__name__
-                if gateway.world.cfg["optional_models"]:
+                if gateway.world.cfg["optional_models"] and args.live:
                     try:
                         report["vision_probe"] = await Vision(gateway, None).capable()
                     except Exception as exc:
                         report["vision_probe"] = type(exc).__name__
-                    report["embedding_dimensions"] = len(await gateway.embed("cooperation") or [])
+                    vector, _ = embedding_parts(await gateway.embed("cooperation"))
+                    report["embedding_dimensions"] = len(vector or [])
                 print(json.dumps(report))
             return
         if args.command == "smoke":
@@ -140,7 +142,7 @@ async def run(args):
                 try:
                     llm = Language.from_env(http, Character(), World())
                     await llm.discover()
-                    print("LLM model discovery succeeded")
+                    print("Inference route configured" if llm.primary.paid else "Local model discovery succeeded")
                 except Exception as e:
                     print("LLM model discovery unavailable:", type(e).__name__)
                     ok = False
@@ -200,6 +202,7 @@ if __name__ == "__main__":
     p.add_argument("command", choices=["inspect", "media", "smoke", "capabilities", "forget"])
     p.add_argument("author", nargs="?", default="")
     p.add_argument("--confirm", action="store_true")
+    p.add_argument("--live", action="store_true", help="run metered vision and embedding probes")
     p.add_argument("--days", type=int, default=7)
     p.add_argument("--opportunity", type=int)
     asyncio.run(run(p.parse_args()))

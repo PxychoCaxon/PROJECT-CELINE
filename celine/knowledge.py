@@ -123,24 +123,32 @@ def importance(text, related, weights, evidence=()):
     return max(lexical, consequence)
 
 
+def embedding_parts(vector):
+    if isinstance(vector, dict):
+        return vector.get("values"), vector.get("space")
+    return vector, None
+
+
 async def retrieve(
     c, author, channel, query, at, limit=10, vector=None, categories=None
 ):
+    vector, space = embedding_parts(vector)
     keys = sorted(terms(query))[:40]
     tags = concepts(query)
     native = vector and await c.fetchval("SELECT to_regtype('vector') IS NOT NULL")
     ordering = (
-        """CASE WHEN cardinality(embedding)=cardinality($7::real[])
+        """CASE WHEN embedding_space IS NOT DISTINCT FROM $8::text
+        AND cardinality(embedding)=cardinality($7::real[])
         THEN embedding::vector <=> $7::real[]::vector END ASC NULLS LAST,"""
         if native
         else ""
     )
     args = [author, channel, at, tags, " OR ".join(keys), categories]
     if native:
-        args.append(vector)
+        args.extend((vector, space))
     rows = await c.fetch(
         """SELECT id,topic,fact,confidence,importance,at,source,category,origin,inferred,
-        concepts,embedding,author,confirmed FROM memory WHERE NOT superseded AND (review_at IS NULL OR review_at>$3)
+        concepts,embedding,embedding_space,author,confirmed FROM memory WHERE NOT superseded AND (review_at IS NULL OR review_at>$3)
         AND (author IS NULL OR (author=$1 AND channel=$2)) AND at<=$3
         AND ($6::text[] IS NULL OR category=ANY($6))
         ORDER BY """
@@ -155,7 +163,7 @@ async def retrieve(
         words = terms(m["topic"] + " " + m["fact"])
         overlap = len(words.intersection(keys)) / max(1, min(len(words), len(keys)))
         semantic = max(
-            cosine(m["embedding"], vector),
+            cosine(m["embedding"], vector) if m["embedding_space"] == space else 0.0,
             float(bool(set(tags).intersection(m["concepts"]))),
         )
         age = max(0, (at - (m["confirmed"] or m["at"])).total_seconds() / 86400)
@@ -171,11 +179,11 @@ async def retrieve(
 
     result = []
     for m in sorted(rows, key=rank, reverse=True)[:limit]:
-        out = {k: v for k, v in m.items() if k not in ("embedding", "author")}
+        out = {k: v for k, v in m.items() if k not in ("embedding", "embedding_space", "author")}
         words = terms(m["topic"] + " " + m["fact"])
         out["match"] = max(
             float(bool(set(tags).intersection(m["concepts"]))),
-            cosine(m["embedding"], vector),
+            cosine(m["embedding"], vector) if m["embedding_space"] == space else 0.0,
             len(words.intersection(keys)) / max(1, min(len(words), len(keys))),
         )
         out["relevance"] = round(rank(m), 3)
@@ -261,10 +269,11 @@ async def remember(
     if not 0 <= confidence <= 1 or not 0 <= importance <= 1 or not fact.strip():
         raise ValueError("invalid memory")
     tags = concepts(topic + " " + fact)
+    embedding, space = embedding_parts(embedding)
     return await c.fetchval(
         """INSERT INTO memory(identity,category,origin,at,topic,fact,confidence,importance,
-        author,channel,source,inferred,confirmed,concepts,embedding,review_at) VALUES($1,$2,$3,$4,$5,$6,
-        $7,$8,$9,$10,$11,$12,$4,$13,$14,$15) ON CONFLICT DO NOTHING RETURNING id""",
+        author,channel,source,inferred,confirmed,concepts,embedding,review_at,embedding_space) VALUES($1,$2,$3,$4,$5,$6,
+        $7,$8,$9,$10,$11,$12,$4,$13,$14,$15,$16) ON CONFLICT DO NOTHING RETURNING id""",
         key,
         kind,
         origin,
@@ -280,6 +289,7 @@ async def remember(
         tags,
         embedding,
         at + timedelta(days=30) if importance < 0.45 else None,
+        space,
     )
 
 

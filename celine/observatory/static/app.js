@@ -1645,6 +1645,21 @@ async function operations(el) {
         )
         .join(""),
       mono(data.day),
+    ) +
+    panel(
+      "Inference usage (UTC)",
+      [
+        ["Calls today", data.inference.calls_today],
+        ["Failed attempts today", data.inference.failures_today],
+        ["Reported tokens today", data.inference.tokens_today],
+        ["Reported tokens this month", data.inference.tokens_month],
+        ["Estimated USD today", data.inference.estimated_usd_today],
+        ["Estimated USD this month", data.inference.estimated_usd_month],
+        ["Reserved or estimated USD this month", data.inference.held_usd_month],
+        ["Unconfirmed attempts this month", data.inference.unconfirmed_month],
+        ["Available USD this month", data.inference.remaining_usd_month ?? "No paid limit"],
+        ["Providers cooling down", data.runtime?.providers_in_cooldown?.join(", ") || "None"],
+      ].map(([label, value]) => `<article>${esc(label)}${mono(value)}</article>`).join(""),
     );
 }
 async function neighborhood(id, depth) {

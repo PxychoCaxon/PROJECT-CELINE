@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import os
 import random
 import re
@@ -9,6 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 MINUTE = timedelta(minutes=1)
@@ -30,6 +32,62 @@ def wall_candidates(day, clock, zone):
     return sorted(t for t in instants if t.astimezone(zone).replace(tzinfo=None) == naive)
 
 
+def validate_live(cfg):
+    for key in (
+        "causal_assessments", "compare_discretionary", "retention", "visual_enabled",
+        "visual_requested", "visual_autonomous", "visual_creative", "visual_ingest", "visual_sharing",
+        "optional_models", "youtube_browsing", "rss_reading", "web_search", "reflection",
+        "dream_associations", "proactive", "personal_checkins",
+    ):
+        if key in cfg and type(cfg[key]) is not bool:
+            raise ValueError("invalid boolean setting: " + key)
+    for key in ("checkin_chance", "checkin_threshold", "study_outreach_chance"):
+        if key in cfg and (type(cfg[key]) not in (int, float) or not 0 <= cfg[key] <= 1):
+            raise ValueError("setting outside unit interval: " + key)
+    for key in ("debounce_seconds", "temperature", "proactive_cooldown_hours",
+                "checkin_cooldown_hours", "study_outreach_cooldown_hours"):
+        if key in cfg and (type(cfg[key]) not in (int, float)
+                           or not math.isfinite(cfg[key]) or cfg[key] < 0):
+            raise ValueError("invalid nonnegative setting: " + key)
+    if "quiet_hours" in cfg:
+        hours = cfg["quiet_hours"]
+        if not isinstance(hours, list) or len(hours) != 2 or any(
+            type(hour) is not int or not 0 <= hour <= 23 for hour in hours
+        ):
+            raise ValueError("quiet_hours requires two civil hours from 0 through 23")
+    for key in ("idle_minutes", "away_minutes", "topic_cooldown_hours", "video_min_seconds"):
+        if key in cfg and (type(cfg[key]) is not int or cfg[key] < 0):
+            raise ValueError("invalid nonnegative setting: " + key)
+    if cfg["video_min_seconds"] > cfg["video_max_seconds"]:
+        raise ValueError("video_min_seconds exceeds video_max_seconds")
+    if cfg.get("idle_minutes", 15) > cfg.get("away_minutes", 90):
+        raise ValueError("idle_minutes exceeds away_minutes")
+    feeds = cfg["feeds"]
+    if not isinstance(feeds, list):
+        raise ValueError("feeds must be a list")
+    ids = set()
+    for feed in feeds:
+        if not isinstance(feed, dict) or any(
+            not isinstance(feed.get(key), str) or not feed[key].strip()
+            for key in ("id", "url", "topic")
+        ) or feed["id"] in ids:
+            raise ValueError("invalid RSS feed or duplicate feed ID")
+        ids.add(feed["id"])
+        url = urlsplit(feed["url"])
+        if url.scheme != "https" or not url.hostname or url.username or url.password or url.port not in (None, 443):
+            raise ValueError("RSS feed must use a public HTTPS URL")
+        if "hours" in feed and (type(feed["hours"]) not in (int, float)
+                                or not math.isfinite(feed["hours"]) or feed["hours"] <= 0):
+            raise ValueError("RSS feed interval must be positive")
+        if "reliability" in feed and not isinstance(feed["reliability"], str):
+            raise ValueError("RSS reliability is a text label")
+        hosts = feed.get("article_hosts", [])
+        if not isinstance(hosts, list) or any(
+            not isinstance(host, str) or not host or "/" in host or host != host.lower() for host in hosts
+        ):
+            raise ValueError("invalid RSS article host list")
+
+
 class World:
     def __init__(self, config=None, *, historical=False):
         self.cfg = config or json.loads(Path("config/world.json").read_text(encoding="utf8"))
@@ -43,6 +101,7 @@ class World:
                 if visual not in ("true", "false"):
                     raise ValueError("invalid CELINE_VISUAL_ENABLED")
                 self.cfg["visual_enabled"] = visual == "true"
+            validate_live(self.cfg)
             completion = self.cfg["model_completion_tokens"]
             if type(completion) is not int or not 768 <= completion <= 16384:
                 raise ValueError("invalid model_completion_tokens")
@@ -72,7 +131,7 @@ class World:
         self.cfg["zone"] = self.zone.key
         self.activities = {"draw": ["working on a drawing", "idle", 18], **self.cfg["activities"]}
         self.windows = [(time.fromisoformat(t), weights) for t, weights in self.cfg["windows"]]
-        if self.windows[0][0] != time.min or self.windows != sorted(
+        if not self.windows or self.windows[0][0] != time.min or self.windows != sorted(
             self.windows, key=lambda w: w[0]
         ):
             raise ValueError("routine must start at midnight with ordered windows")
@@ -81,7 +140,10 @@ class World:
         if len({t for t, _ in self.windows}) != len(self.windows):
             raise ValueError("duplicate routine boundary")
         for _, weights in self.windows:
-            if not weights or any(k not in self.activities or w <= 0 for k, w in weights.items()):
+            if not isinstance(weights, dict) or not weights or any(
+                k not in self.activities or type(w) not in (int, float) or not math.isfinite(w) or w <= 0
+                for k, w in weights.items()
+            ):
                 raise ValueError("invalid routine weights")
         if not historical and self.cfg["interruption_chance"] > 0.01:
             raise ValueError("stochastic commitment conflicts are capped at one percent")

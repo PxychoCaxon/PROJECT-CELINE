@@ -1,11 +1,67 @@
+# PostgreSQL major version matches the application test suite.
+x-postgres-image: &postgres-image postgres:17-bookworm
+
 services:
+  db-bootstrap:
+    image: *postgres-image
+    user: "0:0"
+    entrypoint: ["/bin/sh", "/bootstrap.sh"]
+    restart: "no"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: [no-new-privileges:true]
+    environment:
+      CELINE_DB_MODE: ${CELINE_DB_MODE:?Set CELINE_DB_MODE to bundled or external}
+      DATABASE_URL: ${DATABASE_URL:-}
+      CELINE_DB_NETWORK: ${CELINE_DB_NETWORK:-}
+    volumes:
+      - ./deploy/postgres/bootstrap.sh:/bootstrap.sh:ro
+      - db-login:/run/celine-db
+      - db-admin:/run/celine-db-admin
+      - db-data:/var/lib/postgresql/data:ro
+
+  postgres:
+    image: *postgres-image
+    restart: unless-stopped
+    stop_grace_period: 60s
+    depends_on:
+      db-bootstrap:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/celine-db-admin/password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    networks: [database]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - db-login:/run/celine-db:ro
+      - db-admin:/run/celine-db-admin:ro
+      - ./deploy/postgres/01-celine.sh:/docker-entrypoint-initdb.d/01-celine.sh:ro
+    healthcheck:
+      # TCP excludes the temporary socket-only initialization server.
+      test: ["CMD-SHELL", "PGPASSWORD=$$(cat /run/celine-db/password) psql -X -h 127.0.0.1 -U celine_world -d celine_world -w -Atqc 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 30s
+
   celine-discord-gateway:
     build: .
     image: celine-world:local
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+        restart: true
     environment:
+      CELINE_DB_MODE: ${CELINE_DB_MODE:?Set CELINE_DB_MODE to bundled or external}
+      CELINE_DB_DEPLOYMENT: bundled
       DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:?Set DISCORD_BOT_TOKEN}
       CELINE_ALLOWED_USER_ID: ${CELINE_ALLOWED_USER_ID:?Set CELINE_ALLOWED_USER_ID}
       CELINE_ALLOWED_DM_CHANNEL_ID: ${CELINE_ALLOWED_DM_CHANNEL_ID:-}
@@ -24,7 +80,22 @@ services:
       CELINE_OBSERVATORY_TAILSCALE_HOST: ${CELINE_OBSERVATORY_TAILSCALE_HOST:-}
       CELINE_FORWARD_WEBHOOK: ${CELINE_FORWARD_WEBHOOK:-false}
       CELINE_TIMEZONE: ${CELINE_TIMEZONE:-Asia/Kolkata}
-      CELINE_LLM_URL: ${CELINE_LLM_URL:?Set CELINE_LLM_URL}
+      CELINE_LLM_URL: ${CELINE_LLM_URL:-}
+      CELINE_LLM_PROVIDER: ${CELINE_LLM_PROVIDER:-}
+      CELINE_LLM_API_KEY: ${CELINE_LLM_API_KEY:-}
+      CELINE_INFERENCE_ROUTES: ${CELINE_INFERENCE_ROUTES:-}
+      CELINE_INFERENCE_DAILY_USD: ${CELINE_INFERENCE_DAILY_USD:-}
+      CELINE_INFERENCE_MONTHLY_USD: ${CELINE_INFERENCE_MONTHLY_USD:-}
+      CELINE_INFERENCE_DAILY_CALLS: ${CELINE_INFERENCE_DAILY_CALLS:-}
+      CELINE_INFERENCE_DAILY_INPUT_TOKENS: ${CELINE_INFERENCE_DAILY_INPUT_TOKENS:-}
+      CELINE_INFERENCE_DAILY_OUTPUT_TOKENS: ${CELINE_INFERENCE_DAILY_OUTPUT_TOKENS:-}
+      CELINE_INFERENCE_CONCURRENCY: ${CELINE_INFERENCE_CONCURRENCY:-}
+      CELINE_INFERENCE_FOREGROUND_FRACTION: ${CELINE_INFERENCE_FOREGROUND_FRACTION:-}
+      CELINE_READING_API_KEY: ${CELINE_READING_API_KEY:-}
+      CELINE_REFLECTION_API_KEY: ${CELINE_REFLECTION_API_KEY:-}
+      CELINE_VISION_API_KEY: ${CELINE_VISION_API_KEY:-}
+      CELINE_EMBEDDING_API_KEY: ${CELINE_EMBEDDING_API_KEY:-}
+      CELINE_AUDIO_API_KEY: ${CELINE_AUDIO_API_KEY:-}
       MODEL_TIMEOUT: ${MODEL_TIMEOUT:?Set MODEL_TIMEOUT in seconds}
       CELINE_MODEL: ${CELINE_MODEL:-}
       CELINE_VISION_URL: ${CELINE_VISION_URL:-}
@@ -80,8 +151,8 @@ networks:
   visual:
     internal: true
   database:
-    external: true
-    name: ${CELINE_DB_NETWORK:-postgres_default}
+    internal: true
 volumes:
   db-login:
-    name: celine_world_db_login
+  db-admin:
+  db-data:

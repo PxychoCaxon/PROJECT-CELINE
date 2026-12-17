@@ -2,7 +2,7 @@
 
 ## Configure the gateway
 
-1. Complete the [base setup](../README.md#first-time-installation) for the bot, PostgreSQL,
+1. Complete the [base setup](../OPERATIONS.md#first-time-installation) for the bot, PostgreSQL,
    and dialogue provider. Enable DMs and include the participant in
    `CELINE_ALLOWED_USER_ID`. If the DM channel allowlist is set, include that
    participant's existing DM channel.

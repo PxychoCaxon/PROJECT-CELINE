@@ -1,15 +1,14 @@
 """Short-lived normalized pixels and an evidence-checked vision route."""
 
 import asyncio
-import base64
 import io
-import os
 import secrets
 import time
 
 from PIL import Image, ImageOps
 import aiohttp
 
+from .inference import UnsupportedInference, jpeg_message
 from .media import CDN
 from .model_output import answer_text, model_object
 
@@ -48,50 +47,17 @@ class Vision:
         self.lock = asyncio.Lock()
         self.verified = False
         self.probe_after = 0
-        self.model = None
 
     async def ask(self, pixels, instruction, context):
         gateway = self.language
-        base = (os.getenv("CELINE_VISION_URL") or gateway.base).rstrip("/")
-        if not self.model:
-            self.model = os.getenv("CELINE_VISION_MODEL")
-            if not self.model and base == gateway.base:
-                self.model = gateway.model or await gateway.discover()
-            elif not self.model:
-                async with gateway.http.get(
-                    base + "/models", timeout=gateway.timeout, allow_redirects=False
-                ) as r:
-                    r.raise_for_status()
-                    self.model = (await r.json())["data"][0]["id"]
-        image = "data:image/jpeg;base64," + base64.b64encode(pixels).decode("ascii")
-        messages = [
-            {"role": "system", "content": instruction},
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": context[:1600]},
-                    {"type": "image_url", "image_url": {"url": image}},
-                ],
-            },
-        ]
-        async with (
-            gateway.meter("vision") as usage,
-            gateway.http.post(
-                base + "/chat/completions",
-                json={
-                    "model": self.model,
-                    "temperature": 0,
-                    "max_tokens": gateway.world.cfg.get("model_completion_tokens", 4096),
-                    "messages": messages,
-                },
-                timeout=gateway.timeout,
-                allow_redirects=False,
-            ) as r,
-        ):
-            r.raise_for_status()
-            result = await r.json(content_type=None)
-            usage.update(result.get("usage") or {})
-            return result["choices"][0]["message"]["content"]
+        route = gateway.resolve_route("vision")
+        if "vision" not in route.capabilities:
+            raise UnsupportedInference("vision is unavailable on the configured model")
+        messages = jpeg_message(instruction, context, pixels)
+        return await gateway.generate(
+            "vision", route, {"messages": messages, "temperature": 0},
+            gateway.world.cfg.get("model_completion_tokens", 4096),
+        )
 
     async def capable(self):
         async with self.lock:

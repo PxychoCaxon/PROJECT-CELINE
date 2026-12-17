@@ -1,0 +1,22 @@
+# Explicit opt-in for existing or managed PostgreSQL (Compose >= 2.30).
+services:
+  db-bootstrap:
+    profiles: [bundled-db-disabled]
+  postgres:
+    profiles: [bundled-db-disabled]
+  celine-discord-gateway:
+    depends_on: !reset {}
+    environment:
+      CELINE_DB_DEPLOYMENT: external
+    volumes:
+      - db-login-legacy:/run/celine-db:ro
+
+networks:
+  database: !override
+    external: true
+    name: ${CELINE_DB_NETWORK:-postgres_default}
+
+volumes:
+  db-login-legacy:
+    external: true
+    name: celine_world_db_login

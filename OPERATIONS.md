@@ -2,11 +2,11 @@
 
 Celine is a fictional character with a daily routine, a memory, and a Discord bot account. She lives in a white research room operated by a research organization. An authorized participant can write to her, arrange a conversation, or ask about her day. If the participant returns tomorrow, Celine has a record of what happened while they were away.
 
-Three parts make that continuity possible. A **scheduler** decides when activities begin and end. **PostgreSQL** records what happened and what Celine agreed to do. A **language model** interprets messages and expresses the recorded circumstances in Celine’s voice. With the application running, an entire day can pass without a message or a model request.
+Three parts make that continuity possible. A **scheduler** decides when activities begin and end. **PostgreSQL** records what happened and what Celine agreed to do. A **language model** interprets messages and expresses the recorded circumstances in Celine’s voice. The world advances without a participant message. Reading, reflection and other eligible activities can still make model requests.
 
 [First-time installation](#first-time-installation) · [How a conversation works](#how-a-conversation-works) · [Changing the simulation](#changing-the-simulation) · [Operating the service](#operating-the-service) · [Developer guide](#developer-guide)
 
-[Cognitive runtime, provider configuration and troubleshooting](docs/cognition.md)
+[Cognitive runtime and troubleshooting](docs/cognition.md) · [Inference providers](docs/inference.md) · [Configuration manual](config/README.md)
 
 [Subjective state, assessment follow-ups and decision recovery](docs/subjective-state.md)
 
@@ -24,34 +24,45 @@ An appointment can also go differently. A required interface check can take prec
 
 ## First-time installation
 
-Run the commands below from the downloaded project directory. You need Docker with Compose, a Discord bot account, a PostgreSQL database, and an OpenAI-compatible model server reachable **from the application container**. The included provisioning and test scripts also use Python on the host. The application and its Python dependencies run inside Docker.
+Run the commands below from the downloaded project directory. You need Docker with Compose 2.30 or newer, a Discord bot account, and either a reachable local inference server or credentials for a supported hosted provider. PostgreSQL 17 and the application run inside Docker. Only optional host-side provisioning and test scripts require Python.
 
-### 1. Connect a database
+### 1. Choose the database deployment
 
-The supplied Compose file starts one application container. Choose the database setup that matches your installation.
+**New installations:** copy `.env.example` to `.env` and leave `CELINE_DB_MODE=bundled`. No separate PostgreSQL installation, network, password or provisioning command is needed. Compose generates two independent random credentials in project-scoped volumes, starts PostgreSQL on a private network with no published port, initializes a dedicated non-superuser database owner, and waits for authenticated readiness before starting the gateway. The gateway applies its existing checksum-verified migrations. Leave `DATABASE_URL` and `CELINE_DB_NETWORK` unset.
 
-| Installation | Setup |
+**Existing installations: do not switch to bundled mode without a planned backup and restore.** The explicit mode setting intentionally blocks old configurations rather than silently creating an empty world. To keep the existing database, add the following to your private `.env`:
+
+```dotenv
+CELINE_DB_MODE=external
+COMPOSE_PATH_SEPARATOR=,
+COMPOSE_FILE=docker-compose.yml,compose.external-db.yml
+```
+
+For voice, use `COMPOSE_FILE=docker-compose.yml,compose.external-db.yml,compose.voice.yml`. Preserve the original Compose project name, network and database settings. The external overlay disables both bundled services and restores the existing network and login mount.
+
+| External installation | Setup |
 | --- | --- |
-| Existing PostgreSQL container reachable as `postgres` on `postgres_default` | Run `python tools/provision.py` once. The script creates a dedicated database and login named `celine_world` and stores the generated password in the Docker volume `celine_world_db_login`. The application mounts that volume read-only. |
-| PostgreSQL on a different Docker network | Set `CELINE_DB_NETWORK` to that existing network. Set `DATABASE_URL` to a connection string using the database container’s network name, such as `postgresql://celine:REPLACE_ME@db:5432/celine`. Supply a dedicated database and an account that can create tables and indexes there. |
-| Managed PostgreSQL or a database outside Docker | Set `DATABASE_URL` to its reachable connection string. Compose still attaches to an external Docker network. Use an existing one, or run `docker network create celine-net` and set `CELINE_DB_NETWORK=celine-net`. |
+| Previously provisioned PostgreSQL reachable as `postgres` on `postgres_default` | Keep the existing database and `celine_world_db_login` volume; do not rerun provisioning. |
+| New dedicated login on an existing compatible PostgreSQL container | Run `python tools/provision.py --container postgres` once; it refuses to replace existing credentials or a database. |
+| Different Docker network or managed PostgreSQL | Set `CELINE_DB_NETWORK` to an existing network and `DATABASE_URL` to the reachable DSN of a dedicated database owner. If needed, create a network with `docker network create celine-net` and set `CELINE_DB_NETWORK=celine-net`. The external overlay expects the legacy login volume; if using only a DSN, `docker volume create celine_world_db_login` is sufficient. |
 
-The provisioning script targets a PostgreSQL container named `postgres` by default and uses its configured local administrative account. It refuses to overwrite an existing Celine login, database, or password file. If you already provisioned Celine, reuse those resources. Inside the application container, `localhost` refers to the application container itself.
+The legacy volume is marked external to protect it from Compose removal. Inside the gateway, `localhost` refers to the gateway itself.
 
 ### 2. Configure Discord and the model
 
 Create an application and bot in the Discord Developer Portal and obtain its bot token. For a first installation, install the bot in a server you share with it and allow direct messages. Enable Developer Mode in your Discord client so you can copy your numeric **user ID**. This is the ID of the person allowed to talk to Celine.
 
-Create a private file named `.env` next to `docker-compose.yml`. Replace the example values with your own. If the file already exists, edit its entries in place.
+Create a private file named `.env` next to `docker-compose.yml`. Replace the example values with your own. If the file already exists, edit its entries in place and retain the database mode selected in step 1. The example below is for a new bundled installation.
 
 ```dotenv
 DISCORD_BOT_TOKEN=replace-with-your-bot-token
 CELINE_ALLOWED_USER_ID=123456789012345678
 CELINE_LLM_URL=http://model-server:8000/v1
 MODEL_TIMEOUT=45
+CELINE_DB_MODE=bundled
 ```
 
-`model-server` is an example hostname. Supply the API base URL your container can reach. Celine uses `GET /models` for discovery and `POST /chat/completions` for inference, relative to that base. For structured tasks, the model must return a complete JSON object. Celine extracts it from supported thinking wrappers and Markdown fences before validating it. `MODEL_TIMEOUT` is a positive integer in seconds and applies to **each request**. One reply can involve separate requests for interpretation, composition, and validation. The supplied client sends no model API key. Choose an endpoint that accepts requests from this deployment.
+`model-server` is an example hostname. Supply the API base URL your container can reach. Celine uses `GET /models` for discovery and `POST /chat/completions` for inference, relative to that base. For structured tasks, the model must return a complete JSON object. Celine extracts it from supported thinking wrappers and Markdown fences before validating it. `MODEL_TIMEOUT` is a positive integer in seconds and applies to **each request**. One reply can involve separate requests for interpretation, composition, and validation. For hosted inference, select a provider, set its API key and model, and configure explicit daily and monthly spend limits. See the [inference setup guide](docs/inference.md).
 
 ### Local CELINE interface
 
@@ -69,13 +80,13 @@ docker compose exec celine-discord-gateway python -m celine.admin smoke
 docker compose exec celine-discord-gateway python -m celine.admin inspect
 ```
 
-A healthy container has database access, a recent scheduler heartbeat, and a connected Discord Gateway. The smoke check also queries the model list. The inspection command shows the current activity, its start and end times, its selection reason, recent events, and delivery state. To verify the complete path through inference and Discord, send Celine a DM from the authorized account. “What were you doing?” is a useful first question. During sleep or a required assessment, the message can remain queued until she becomes available.
+A healthy container has database access, a recent scheduler heartbeat, and a connected Discord Gateway. The smoke check queries the local model list or checks the hosted route configuration without a paid call. The inspection command shows the current activity, its start and end times, its selection reason, recent events, and delivery state. To verify the complete path through inference and Discord, send Celine a DM from the authorized account. “What were you doing?” is a useful first question. During sleep or a required assessment, the message can remain queued until she becomes available.
 
 ### Optional connection settings
 
 | Variable | Default or behavior |
 | --- | --- |
-| `CELINE_MODEL` | Uses the first model ID returned by discovery. Set an exact served ID to select a particular model. |
+| `CELINE_MODEL` | Optional local discovery uses the first served ID. Hosted inference requires an explicit model ID. |
 | `CELINE_TIMEZONE` | Compose supplies `Asia/Kolkata`. Set an IANA zone such as `Europe/London` to change local routine times and the interpretation of appointments. |
 | `CELINE_DM_ENABLED`, `CELINE_ALLOWED_DM_CHANNEL_ID` | DMs are enabled by default. A DM channel ID restricts the destination and lets the bridge locate that channel when recovering missed messages. |
 | `CELINE_ALLOWED_GUILDS`, `CELINE_ALLOWED_CHANNELS` | Set both lists to enable server conversations. Guild means Discord server. The sender must also be in `CELINE_ALLOWED_USER_ID`. The ID lists accept comma-separated values. |
@@ -182,7 +193,25 @@ Use `celine.admin inspect` to check the current interval and the reason for its 
 | Model discovery works but replies fail | Check that chat completions return valid JSON content, the selected model can fit the identity profile and context, and `MODEL_TIMEOUT` allows enough time for each request. |
 | Delivery is marked `uncertain` | Discord may have accepted the message before the acknowledgment was lost. Check the destination before resending. The worker uses a stable nonce to suppress duplicates within the retry window. |
 
-**Backup and privacy.** PostgreSQL holds conversation text, source quotes, participant identifiers, calendar entries, and delivery records. Selected context is sent to the configured model server. Keep the database backup and its login recoverable. On a provisioned installation the volume `celine_world_db_login` contains the database credential. The actual world history resides in PostgreSQL.
+**Backup and privacy.** PostgreSQL holds conversation text, source quotes, participant identifiers, calendar entries, and delivery records. Selected context is sent to the configured model server. In bundled mode, the project-scoped `db-data` volume holds the database; `db-login` and `db-admin` hold its credentials. Normal `docker compose down` preserves all three; **never use `docker compose down -v` on a world you intend to keep**. Keep the same Compose project name across upgrades. Losing a credential volume requires recovery of the original credential, not automatic rotation. Back up secrets separately and protect them. External mode retains its existing database and legacy login volume.
+
+For bundled mode, create a consistent logical backup:
+
+```sh
+docker compose exec -T postgres sh -ec 'PGPASSWORD="$(cat /run/celine-db/password)" pg_dump -h 127.0.0.1 -U celine_world -d celine_world -Fc -w' > celine-world.dump
+```
+
+Use a binary-safe shell for redirection (e.g. Bash or PowerShell 7.4+). Protect the dump as sensitive data. Restore only to a verified empty bundled database, before starting its gateway. Use a separate Compose project for restoration rehearsals:
+
+```sh
+docker compose up -d --wait postgres
+docker compose exec -T postgres sh -ec 'PGPASSWORD="$(cat /run/celine-db/password)" pg_restore -h 127.0.0.1 -U celine_world -d celine_world -w --exit-on-error --single-transaction --no-owner' < celine-world.dump
+docker compose up -d --build --wait
+```
+
+Use compatible PostgreSQL versions, verify restored migration history and world state, and retain the original installation until acceptance checks pass. Do not run two gateways on independent copies of the same live Discord world. External deployments use their database operator's backup/restore process.
+
+If initialization fails, inspect `docker compose logs db-bootstrap postgres`. Missing credentials or incomplete initialization require explicit recovery, not deletion of production volumes. The PostgreSQL image is pinned to major version 17 on Bookworm; review patch updates and back up before pulling and deploying them.
 
 An operator can erase a participant’s application records by replacing `USER_ID` below with the numeric Discord user ID. This command deletes the participant’s transcript, preferences, commitments, sourced memories, and linked delivery records. It advances the recovery floor so the bridge does not reimport older messages. Celine’s activity intervals, Discord’s own message history, and external backups have separate lifecycles.
 
@@ -210,9 +239,10 @@ Run the automated suite from the repository root:
 
 ```sh
 python tools/test.py
+python tools/test_deployment.py
 ```
 
-The [test runner](tools/test.py) builds a test image, creates an isolated PostgreSQL 17 container, runs the real migrations, and cleans up the disposable database. Virtual time makes tomorrow’s appointment testable in seconds. Discord delivery and the model protocol use test doubles. Start with [world tests](tests/test_world.py) for routine rules, [pipeline tests](tests/test_pipeline.py) for persistence and appointment behavior, and [protocol tests](tests/test_protocol.py) for model responses and Discord authorization.
+The [test runner](tools/test.py) builds a test image, creates an isolated PostgreSQL 17 container, runs the real migrations, and cleans up the disposable database. The [deployment smoke test](tools/test_deployment.py) checks the base, voice and external Compose configurations, starts the actual bundled database, verifies authentication and role restrictions, applies all migrations, and checks persistence across container teardown and recreation in a disposable project. Virtual time makes tomorrow’s appointment testable in seconds. Discord delivery and the model protocol use test doubles. Start with [world tests](tests/test_world.py) for routine rules, [pipeline tests](tests/test_pipeline.py) for persistence and appointment behavior, and [protocol tests](tests/test_protocol.py) for model responses and Discord authorization.
 
 ## Discord voice calls
 

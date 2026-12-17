@@ -32,6 +32,7 @@ async def serve():
         await migrate(pool)
         language = Language.from_env(session, card, world)
         language.pool = pool
+        log("inference.configured", **language.diagnostics())
         voice_error = None
         try:
             settings = VoiceSettings.from_env()
@@ -118,6 +119,7 @@ async def serve():
                     if bridge.is_ready()
                     else state["gateway_error"],
                     "database": database,
+                    "inference_configured": True,
                     "scheduler": fresh,
                     "voice": {
                         "status": voice.status if voice else "unavailable" if voice_error else "disabled",

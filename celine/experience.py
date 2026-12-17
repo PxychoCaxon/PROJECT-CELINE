@@ -24,6 +24,7 @@ from .cognition import (
 )
 from .intentions import form_social, queue_discovery
 from .db import enqueue, event, log, now, schedule
+from .knowledge import embedding_parts
 from .knowledge import concepts, retrieve, remember, terms
 from .media import (
     PROVIDER_SWITCH, CaptionSources, ProviderNotConfigured, ProviderRateLimited, WebSearch, YouTube,
@@ -763,7 +764,7 @@ class Experience:
             )
             if row:
                 await c.execute(
-                    "UPDATE memory SET concepts=$2,embedding=$3 WHERE id=$1",
+                    "UPDATE memory SET concepts=$2,embedding=$3,embedding_space=$4 WHERE id=$1",
                     row,
                     concepts(
                         item["title"]
@@ -772,7 +773,7 @@ class Experience:
                         + " "
                         + note["interpretation"]
                     ),
-                    state.get("embedding"),
+                    *embedding_parts(state.get("embedding")),
                 )
             if not state.get("question") and action != "DISCARD" and (
                 social["unresolved_question"]

@@ -423,11 +423,14 @@ If you appreciate PROJECT CELINE and would like to support my work, you can buy 
 
 ### Running the project
 
-Start with [installation and operations](OPERATIONS.md#first-time-installation). The application uses Docker Compose, PostgreSQL, an authorized Discord bot and a reachable OpenAI-compatible model endpoint. Optional capabilities have additional configuration and provider requirements.
+Start with [installation and operations](OPERATIONS.md#first-time-installation). The application ships with PostgreSQL 17 through Docker Compose; an authorized Discord bot and a reachable OpenAI-compatible model endpoint are still required. Existing external PostgreSQL installations are supported explicitly. Optional capabilities have additional configuration and provider requirements.
 
 | Documentation | Contents |
 | --- | --- |
 | [Installation and operations](OPERATIONS.md) | Setup, routine configuration, recovery, privacy, troubleshooting and development |
+| [Inference providers](docs/inference.md) | Run locally or configure a hosted API with your own key, model and budget |
+| [Configuration and presets](config/README.md) | Tune routine, memory, research, outreach and resource allowances |
+| [Resource model](docs/resource-model.md) | Inference inventory, workload assumptions and cost calculations |
 | [Cognitive runtime](docs/cognition.md) | Providers, memory, research, visual cognition and verification |
 | [Subjective state](docs/subjective-state.md) | Appraisal, decisions, evidence and assessment follow-ups |
 | [Discord voice](docs/discord-voice.md) | Voice channel, GPU and checkpoint requirements |
