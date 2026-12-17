@@ -134,7 +134,7 @@ def install(app, pool, world, state, bridge, voice, voice_error, language):
                 **await queries.snapshot(c, role == "owner"), health=health(role)
             )
         if op == "operations" and role != "view":
-            return await queries.operations(c, world)
+            return await queries.operations(c, world, language)
         if op == "neighbors" and role == "owner":
             return await queries.neighborhood(c, q)
         name = q.get("table")

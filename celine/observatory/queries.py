@@ -1,4 +1,5 @@
 from datetime import datetime, UTC
+from decimal import Decimal
 from aiohttp import web
 from .catalog import CAT, LEDGER, SEARCH, FILTERS
 
@@ -335,7 +336,7 @@ async def neighborhood(c, q):
     return dict(nodes=[dict(n) for n in nodes], edges=list(edges.values()))
 
 
-async def operations(c, world):
+async def operations(c, world, language=None):
     day = datetime.now(world.zone).date()
     used = {
         r["task"]: r["calls"]
@@ -355,4 +356,28 @@ async def operations(c, world):
         UNION ALL SELECT 'cognition',count(*),min(due) FROM cognitive_event WHERE processed_at IS NULL
         UNION ALL SELECT 'deferred intentions',count(*),min(earliest_at) FROM intention WHERE status='DEFERRED'
         UNION ALL SELECT 'render',count(*),min(next_at) FROM visual_render_job WHERE state IN ('pending','retry','rendering')""")
-    return dict(day=day, budgets=budgets, queues=[dict(r) for r in queues])
+    utc_day = datetime.now(UTC).date()
+    totals = dict(await c.fetchrow(
+        """SELECT count(*) FILTER (WHERE money_day=$1) AS calls_today,
+          coalesce(sum(failures) FILTER (WHERE money_day=$1),0) AS failures_today,
+          coalesce(sum(coalesce(input_tokens,0)::bigint+coalesce(output_tokens,0))
+            FILTER (WHERE money_day=$1),0)::bigint AS tokens_today,
+          coalesce(sum(coalesce(input_tokens,0)::bigint+coalesce(output_tokens,0)),0)::bigint AS tokens_month,
+          coalesce(sum(estimate_usd) FILTER (WHERE money_day=$1),0) AS estimated_usd_today,
+          coalesce(sum(estimate_usd),0) AS estimated_usd_month,
+          coalesce(sum(coalesce(estimate_usd,reserved_usd)) FILTER (WHERE money_day=$1),0) AS held_usd_today,
+          coalesce(sum(coalesce(estimate_usd,reserved_usd)),0) AS held_usd_month,
+          count(*) FILTER (WHERE state<>'settled') AS unconfirmed_month
+          FROM inference_attempt WHERE money_day BETWEEN $2 AND $1""",
+        utc_day, utc_day.replace(day=1),
+    ))
+    policy = getattr(language, "policy", None)
+    if policy:
+        totals.update(
+            remaining_usd_today=max(Decimal(0), policy.daily-totals["held_usd_today"]),
+            remaining_usd_month=max(Decimal(0), policy.monthly-totals["held_usd_month"]),
+        )
+    return dict(day=day, budgets=budgets, queues=[dict(r) for r in queues],
+                inference={key: str(value) if isinstance(value, Decimal) else value
+                           for key, value in totals.items()},
+                runtime=language.diagnostics() if hasattr(language, "diagnostics") else None)

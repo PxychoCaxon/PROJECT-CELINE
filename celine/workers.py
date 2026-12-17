@@ -9,6 +9,7 @@ from . import decision, goals, mental_state, visual, voice_calls
 from .contracts import Interpreter, Transport
 from .db import enqueue, event, log, now
 from .intentions import form_social, queue_discovery
+from .knowledge import embedding_parts
 from .knowledge import cognitive_recall, remember, terms
 from .temporal import expectation
 from .cognition import SHARE, decide, sharing
@@ -392,11 +393,13 @@ class Workers:
                 await consolidate(c, msg, facts)
                 for topic, embedding in vectors.items():
                     if embedding:
+                        values, space = embedding_parts(embedding)
                         await c.execute(
-                            "UPDATE memory SET embedding=$1 WHERE source=ANY($2::text[]) AND topic=$3",
-                            embedding,
+                            "UPDATE memory SET embedding=$1,embedding_space=$4 WHERE source=ANY($2::text[]) AND topic=$3",
+                            values,
                             ids,
                             topic,
+                            space,
                         )
                 for part in batch:
                     observations = await c.fetchval(
