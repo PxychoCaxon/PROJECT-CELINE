@@ -74,6 +74,7 @@ async def run(args):
                 await c.execute("DELETE FROM experience WHERE author=$1", args.author)
                 await c.execute("DELETE FROM intention WHERE author=$1", args.author)
                 await c.execute("DELETE FROM memory WHERE author=$1", args.author)
+                await c.execute("DELETE FROM epistemic_proposition WHERE author=$1", args.author)
                 await c.execute("DELETE FROM event WHERE actor=$1", args.author)
                 await c.execute("DELETE FROM reflection_segment WHERE author=$1", args.author)
                 # A checkpoint can contain participant IDs and pagination positions.

@@ -73,12 +73,13 @@ The catalog covers retained records introduced by migrations 001–014 without b
 | World | assessment_episode, assessment_action, assessment_followup | Trial status, submitted work, evaluation, actor actions and questions. Hidden trial state excluded |
 | Cognition | cognitive_state, cognitive_event, cognitive_transition | Mutable per-scope state, journal, changes and recalled IDs. Processed events subject to 90-day cleanup and delivery pins, stale pending participant events subject to seven-day cleanup |
 | Cognition | decision_trace, reflection_segment | Selected versus preferred actions and scoped intermediate summaries. Segments are deleted at finalization. Job checkpoints live in event |
-| Memory | memory, memory_evidence, memory_link, preference | Facts, confidence, inferred status, direct evidence, explicit links and outreach policy. Corrections can supersede records. Embedding vectors excluded |
-| Curiosity | interest, research_question, research_evidence | Current weights, recorded interest.updated events, question depth and sources. Status may change or become abandoned |
+| Memory | memory, memory_evidence, memory_link, preference | Facts, original memory confidence, inferred status, direct evidence, links and outreach policy. Embedding vectors excluded |
+| Memory | memory_provenance, epistemic_proposition, epistemic_evidence, epistemic_revision, belief_exposure, memory_abstraction | Source excerpts and parent memories, current proposition confidence, assessments, revision history, delivered practical claims and tentative mechanisms. Owner access only |
+| Curiosity | interest, research_question, research_evidence, investigation_attempt | Current weights, recorded interest.updated events, question depth and sources. Status may change or become abandoned |
 | Curiosity | discovery_motivation, experience | Personal reasons, outcomes and interpretation. Evidence and participant erasure can remove dependent material |
 | Curiosity | media_item, media_encounter, media_stage | Provider metadata, selection and per-opportunity outcomes. A stage can be overwritten. Acquired content may be partial |
 | Intentions | intention, intention_transition, goal | Lifecycle, eligibility history, parent goals and progress. Outbox trigger records changes. Scoped erasure and parent cascades apply |
-| Development | strategy_attempt, development_revision, confidence_evidence, world_belief_revision | Domain trials and observed changes. Memory and observation evidence follow their parent records |
+| Development | strategy_attempt, development_revision, confidence_evidence, world_belief_revision | Domain trials, observed changes and historical confidence adjustments. Current proposition revisions are in Memory |
 | Communications | inbound, outbox | Retained text, retries and delivery. Temporary observations expire after working_days. Attachment payloads and receipt arrays excluded |
 | Communications | conversation_thread, checkin, voice_call | Expectations, previous state, check-in evidence and voice lifecycle. No new audio retention |
 | Artifacts | visual_artifact, visual_revision, visual_evidence, visual_render_job | Specification, scene, PNG, revisions and render status. Excludes lease credential. Defaults of 90 days for artifacts and 45 for old revisions, subject to storage cleanup, pins and erasure |

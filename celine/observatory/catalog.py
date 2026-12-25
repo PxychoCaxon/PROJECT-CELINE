@@ -22,10 +22,17 @@ reflection_segment - run,author,channel,level,part""",
 memory at
 memory_link at earlier,later,relation
 memory_evidence at memory_id,origin
+memory_provenance - memory_id,origin,record_key
+memory_abstraction at memory_id,origin,mechanism
+epistemic_proposition created_at
+epistemic_evidence at
+epistemic_revision at
+belief_exposure communicated_at message_id,proposition_id
 preference - author""",
     "Curiosity": """
 research_question updated
 research_evidence - question_id,origin
+investigation_attempt at origin
 interest last_used topic
 discovery_motivation created_at experience_id
 experience occurred_at
@@ -122,4 +129,6 @@ SEARCH = {
     "visual_artifact": "title",
     "decision_trace": "reason",
     "assessment_followup": "question",
+    "epistemic_proposition": "claim",
+    "epistemic_evidence": "assessment",
 }

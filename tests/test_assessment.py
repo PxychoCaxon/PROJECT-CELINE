@@ -132,9 +132,12 @@ class AssessmentPersistenceTest(test_pipeline.DatabaseCase):
                                       confidence=0.7, importance=0.7)
             await link(self.c, conclusion, evidence, "SUPPORTS", source, 1.0, self.t)
         self.assertAlmostEqual(await self.c.fetchval("SELECT confidence FROM memory WHERE id=$1", conclusion),
-                               0.625, places=5)
-        self.assertEqual(await self.c.fetchval("SELECT count(*) FROM confidence_evidence WHERE memory_id=$1",
-                                               conclusion), 1)
+                               0.6, places=5)
+        self.assertEqual(await self.c.fetchval(
+            """SELECT count(*) FROM epistemic_evidence e JOIN memory m ON m.proposition_id=e.proposition_id
+            WHERE m.id=$1 AND e.kind='derived' AND e.weight=0""", conclusion,
+        ), 2)
+        self.assertEqual(await self.c.fetchval("SELECT count(*) FROM epistemic_revision"), 0)
 
     async def test_decision_boundary_projection_and_recovery(self):
         tomorrow = self.t.astimezone(self.world.zone).date() + timedelta(days=1)

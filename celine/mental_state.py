@@ -208,9 +208,11 @@ async def memories(c, ids, scope):
     if not ids:
         return []
     rows = await c.fetch(
-        """SELECT id,topic,left(fact,420) AS fact,category,origin,confidence,inferred
-        FROM memory WHERE id=ANY($1::bigint[]) AND NOT superseded
-        AND (author IS NULL OR (author,channel)=($2,$3)) ORDER BY array_position($1::bigint[],id)""",
+        """SELECT m.id,m.topic,left(m.fact,420) AS fact,m.category,m.origin,m.inferred,
+            coalesce(p.confidence,m.confidence) AS confidence,p.status AS belief_status
+        FROM memory m LEFT JOIN epistemic_proposition p ON p.id=m.proposition_id
+        WHERE m.id=ANY($1::bigint[]) AND NOT m.superseded AND (m.author IS NULL OR (m.author,m.channel)=($2,$3))
+        ORDER BY array_position($1::bigint[],m.id)""",
         ids,
         *scope,
     )

@@ -3,7 +3,7 @@
 from datetime import date, datetime, timedelta
 
 from .cognition import RETAIN, decide, retention, string
-from . import goals, mental_state
+from . import epistemics, goals, mental_state
 from .db import event
 from .observatory import runtime
 from .knowledge import importance, link, remember, retrieve
@@ -12,6 +12,41 @@ EPISODE = """Compress these chronological records into one episode. Retain speci
 preferences, contradictions, open questions, obligations and evidence keys. Distinguish speaker
 and inferred association. Output one field summary (a string of at most 900 characters).
 Return an empty summary for routine exchanges without lasting significance."""
+
+SELECT_BATCH = """Evaluate this batch of original records before it is summarized. Return summary
+(up to 900 characters, may be empty) and candidates (up to three, may be empty).
+Each candidate has kind (observation, contradiction, question, preference, obligation,
+association or failed_prediction), key (the exact supplied record key), quote (verbatim
+record excerpt, <= 500 characters), topic (<= 80), fact (<= 600), importance and
+confidence (0..1). Preserve speaker and uncertainty. A contradiction flags a dispute
+to revisit and an association stays tentative. Skip routine or duplicate material."""
+
+
+def selected_batch(raw, episode):
+    candidates = raw.get("candidates")
+    if set(raw) != {"summary", "candidates"} or not isinstance(candidates, list) or len(candidates) > 3:
+        raise ValueError("reflection candidates")
+    records = dict(episode)
+    result = []
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            raise ValueError("reflection candidate")
+        kind = candidate.get("kind")
+        if kind not in (
+            "observation", "contradiction", "question", "preference", "obligation",
+            "association", "failed_prediction",
+        ):
+            raise ValueError("reflection candidate kind")
+        key = string(candidate, "key", 500)
+        quote = string(candidate, "quote", 500)
+        if key not in records or quote not in records[key]:
+            raise ValueError("reflection evidence")
+        decision = retention({
+            "action": "CREATE", "ref": None,
+            **{k: candidate[k] for k in ("topic", "fact", "importance", "confidence")},
+        }, set())
+        result.append((kind, key, quote, decision))
+    return string(raw, "summary", 900, True), result
 
 
 async def checkpoint(c, job, state):
@@ -23,7 +58,10 @@ async def checkpoint(c, job, state):
     )
 
 
-async def apply(c, job, decision, scope, at, category, *, source=None):
+async def apply(
+    c, job, decision, scope, at, category, *, source=None, record_key=None,
+    source_item=None, provenance_origin=None, passage=None, evidence=None, identity_suffix="",
+):
     action = decision["action"]
     if action == "NO_ACTION":
         return None
@@ -71,10 +109,14 @@ async def apply(c, job, decision, scope, at, category, *, source=None):
                 job["id"],
                 at,
             )
-            await c.execute("UPDATE memory SET confirmed=$2 WHERE id=$1", existing, at)
+            if record_key:
+                await epistemics.provenance(
+                    c, existing, provenance_origin or job["id"], record_key,
+                    source_item, passage or (evidence.passage if evidence else None),
+                )
             return existing
     # Scoped derived records carry their own topic key, leaving explicit participant facts authoritative.
-    key = f"{category}:{job['id']}:{author}:{channel}:" + str(source or "")
+    key = f"{category}:{job['id']}:{author}:{channel}:" + str(source or "") + identity_suffix
     item = await remember(
         c,
         key=key,
@@ -91,6 +133,13 @@ async def apply(c, job, decision, scope, at, category, *, source=None):
         channel=channel,
         source=source,
     )
+    if item and record_key:
+        await epistemics.provenance(
+            c, item, provenance_origin or job["id"], record_key,
+            source_item, passage or (evidence.passage if evidence else None),
+        )
+    if item and source_item:
+        await epistemics.proposition(c, item)
     if earlier and item:
         relation = {
             "MERGE": "SUPPORTS",
@@ -98,7 +147,8 @@ async def apply(c, job, decision, scope, at, category, *, source=None):
             "CONTRADICT": "CONTRADICTS",
         }.get(action, "RELATED_TO")
         await link(
-            c, earlier["id"], item, relation, job["id"], decision["confidence"], at
+            c, earlier["id"], item, relation, provenance_origin or job["id"],
+            decision["confidence"], at, evidence=evidence,
         )
     return item
 
@@ -125,6 +175,7 @@ async def step(c, job, at, world, model):
             part=0,
             level=0,
             offset=0,
+            selection_first=True,
         )
     author, channel = s["scopes"][s["scope"]]
     args = (job["id"], author, channel)
@@ -179,8 +230,14 @@ async def step(c, job, at, world, model):
                     break
                 s.update(last_at=r["at"].isoformat(), last_key=r["key"], chars=0)
                 offset = 0
+            candidates = []
             if not author and all(v.startswith("activity.") for _, v in episode):
                 summary = " ".join(k + " " + v[:65] for k, v in episode)
+            elif s.get("selection_first"):
+                summary, candidates = await decide(
+                    model, "reflection", SELECT_BATCH, {"record": episode},
+                    lambda raw: selected_batch(raw, episode),
+                )
             else:
                 summary = await decide(
                     model,
@@ -190,6 +247,14 @@ async def step(c, job, at, world, model):
                     lambda raw: string(raw, "summary", 900, True),
                 )
             async with c.transaction():
+                for index, (kind, key, quote, candidate) in enumerate(candidates):
+                    if candidate["importance"] < world.cfg["retention_threshold"]:
+                        continue
+                    category = "hypothesis" if kind == "association" else "impression" if author else "episode"
+                    await apply(
+                        c, job, candidate, (author or None, channel or None), at, category,
+                        record_key=key, passage=quote, identity_suffix=f":{s['part']}:{index}",
+                    )
                 await c.execute(
                     "INSERT INTO reflection_segment VALUES($1,$2,$3,0,$4,$5) ON CONFLICT DO NOTHING",
                     *args,
@@ -199,7 +264,7 @@ async def step(c, job, at, world, model):
                 s["part"] += 1
                 await checkpoint(c, job, s)
             return False
-        s.update(stage="synthesize", part=0, level=0)
+        s.update(stage="select" if s.get("selection_first") else "synthesize", part=0, level=0)
     if s["stage"] == "synthesize":
         runtime.stage("synthesize")
         rows = await c.fetch(
@@ -239,13 +304,14 @@ async def step(c, job, at, world, model):
             await checkpoint(c, job, s)
             return False
         s.update(stage="select", level=s["level"] + 1)
-    note = await c.fetchval(
-        "SELECT summary FROM reflection_segment WHERE run=$1 AND author=$2 AND channel=$3 AND level=$4 AND part=0",
-        *args,
-        s["level"],
-    )
     decision = None
-    if note and s["stage"] == "select":
+    note = None
+    if s["stage"] == "select" and not s.get("selection_first"):
+        note = await c.fetchval(
+            "SELECT summary FROM reflection_segment WHERE run=$1 AND author=$2 AND channel=$3 AND level=$4 AND part=0",
+            *args, s["level"],
+        )
+    if note:
         runtime.stage("select")
         related = await retrieve(c, author or None, channel or None, note, at)
         evidence = await c.fetch(
@@ -278,7 +344,7 @@ async def step(c, job, at, world, model):
         runtime.stage("associate")
         sources = await c.fetch(
             """SELECT id,topic,fact FROM memory WHERE author IS NULL AND at>=$1 AND at<$2
-            AND category IN ('rss','youtube') AND NOT superseded ORDER BY importance DESC,id LIMIT 8""",
+            AND category IN ('rss','web','youtube') AND NOT superseded ORDER BY importance DESC,id LIMIT 8""",
             start,
             end,
         )
@@ -296,12 +362,19 @@ async def step(c, job, at, world, model):
                     raise ValueError("invalid association evidence")
                 if claim and len(set(refs)) < 2:
                     raise ValueError("an association needs two sources")
-                return claim, refs
+                test = string(raw, "test", 300, True) if "test" in raw else ""
+                boundary = string(raw, "boundary", 300, True) if "boundary" in raw else ""
+                return claim, refs, test, boundary
 
             association = await decide(
                 model,
                 "reflection",
-                "Consider a tentative connection between these source memories. Return hypothesis (string, at most 500 characters) and refs (two or three supplied IDs). Abstain with an empty hypothesis and empty refs. Do not assert a verified finding.",
+                """Consider a tentative connection between these source memories.
+Return hypothesis (up to 500 characters), refs (two or three supplied IDs),
+test (an observable result that could falsify the connection, up to 300 characters)
+and boundary (where the analogy may fail, up to 300 characters).
+Leave test and boundary blank when the association is only creative or speculative.
+Abstain with an empty hypothesis and empty refs. Do not assert a verified finding.""",
                 {"sources": [dict(r) for r in sources]},
                 hypothesis,
             )
@@ -320,6 +393,7 @@ async def step(c, job, at, world, model):
             await checkpoint(c, job, s)
             return False
         if association and association[0]:
+            claim, refs, test, boundary = association
             item = await remember(
                 c,
                 key="hypothesis:" + str(job["id"]),
@@ -327,20 +401,22 @@ async def step(c, job, at, world, model):
                 origin=job["id"],
                 at=at,
                 topic="tentative association",
-                fact=association[0],
+                fact=claim,
                 confidence=0.35,
                 importance=0.4,
             )
             if item:
-                question = (
-                    "What evidence supports the proposed connection? " + association[0]
-                )
+                for ref in set(refs):
+                    await link(c, ref, item, "DISCOVERED_THROUGH", job["id"], 0.35, at)
+                    await epistemics.provenance(c, item, job["id"], f"mem:{ref}")
+            if item and test and boundary:
+                question = "Can this proposed connection survive the following test? " + test
                 qid = await c.fetchval(
                     """INSERT INTO research_question(question,origin,topic,updated,event_origin)
                     VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id""",
                     question,
                     item,
-                    sources[0]["topic"],
+                    next(r["topic"] for r in sources if r["id"] == refs[0]),
                     at,
                     job["id"],
                 )
@@ -352,13 +428,11 @@ async def step(c, job, at, world, model):
                         job["id"],
                         "EXPLORE",
                         question,
-                        association[0],
+                        claim,
                         0.4,
-                        {"requires": "source passage addressing question"},
+                        {"hypothesis_limit": boundary, "discriminating_test": test},
                         qid,
                     )
-                for ref in set(association[1]):
-                    await link(c, ref, item, "DISCOVERED_THROUGH", job["id"], 0.35, at)
         if s["scope"] + 1 < len(s["scopes"]):
             s.update(
                 scope=s["scope"] + 1,
@@ -378,10 +452,6 @@ async def step(c, job, at, world, model):
         )
         await event(
             c, at, "memory.consolidation.completed", job["ref"], parent_id=job["id"]
-        )
-        await c.execute(
-            "UPDATE memory SET superseded=true WHERE review_at<=$1 AND inferred AND importance<.45 AND NOT superseded",
-            at,
         )
         await c.execute(
             "UPDATE research_question SET status='abandoned' WHERE status='open' AND updated<$1",

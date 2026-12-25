@@ -9,7 +9,8 @@ from datetime import timedelta
 from .observatory import runtime
 from urllib.parse import urlsplit
 
-from . import decision, goals, mental_state, reflection, visual, world_experience
+from . import abstraction, decision, epistemics, goals, investigation, mental_state, reflection, visual, world_experience
+from .autonomy import PLANNED_RECOVERY
 from .cognition import (
     ACTIONS,
     RETAIN,
@@ -352,12 +353,17 @@ class Experience:
                          "acquired" if acquired else "provider_returned_no_candidates",
                          query=query, count=acquired, rejected=rejected,
                          feeds=[feed["id"] for feed in self.cfg["feeds"]] if provider == "rss" else [])
+        investigating = question is not None and query == question["question"]
         rows = await c.fetch(
             """SELECT m.key,m.title,m.topic,m.metadata->>'coverage' AS coverage,
             left(m.metadata->>'body',240) AS description FROM media_item m
             LEFT JOIN interest i ON i.topic=m.topic WHERE m.provider=$1 AND (m.examined IS NULL OR m.key=$7)
             AND NOT EXISTS(SELECT FROM media_encounter e WHERE e.item=m.key AND e.session!=$5 AND e.at>$6)
-            AND ($2::text[] IS NULL OR m.key=ANY($2)) ORDER BY (m.topic=$3) DESC,i.weight DESC NULLS LAST,
+            AND ($2::text[] IS NULL OR m.key=ANY($2))
+            AND NOT EXISTS(SELECT FROM investigation_attempt a WHERE a.question_id=$8 AND a.source_item=m.key)
+            ORDER BY (m.topic=$3) DESC,
+            (CASE WHEN $8::bigint IS NOT NULL THEN m.metadata->>'coverage' IN ('feed content','accessible article text') END) DESC NULLS LAST,
+            i.weight DESC NULLS LAST,
             m.discovered DESC,m.key LIMIT $4""",
             provider,
             keys,
@@ -366,13 +372,13 @@ class Experience:
             job["id"],
             at - timedelta(hours=self.cfg["topic_cooldown_hours"]),
             saved,
+            question["id"] if investigating else None,
         )
         if not rows:
             if acquired:
                 await self.stage(c, job, at, "selection", "all_candidates_ineligible")
             return {}
         options = {r["key"] for r in rows}
-        investigating = question is not None and query == question["question"]
         evidence = []
         if investigating:
             evidence = [
@@ -408,6 +414,7 @@ class Experience:
                 if self.cfg["retention"]
                 else [],
                 "question": query,
+                **({"structural_analogies": await abstraction.recall(c, None, None, query, at)} if investigating else {}),
                 **({"evidence_to_date": evidence, "next_action": question["next_action"]} if investigating else {}),
                 "interests": [(r["topic"], r["weight"]) for r in profile],
             },
@@ -473,6 +480,9 @@ class Experience:
                 return True
             await self.delay(c, job, at + timedelta(minutes=10))
             return False
+        if activity["reason"] == PLANNED_RECOVERY:
+            await self.delay(c, job, activity["ends"])
+            return False
         if not state:
             state = await self.choice(c, job, at)
             if not state:
@@ -488,11 +498,14 @@ class Experience:
             return True
         item = dict(item)
         retained = self.cfg["retention"]
-        related = (
-            await retrieve(c, None, None, item["title"] + " " + item["topic"], at)
-            if retained
-            else []
-        )
+        related = []
+        if retained:
+            query = item["title"] + " " + item["topic"]
+            related = await retrieve(c, None, None, query, at, limit=8)
+            if note := state.get("note"):
+                review_query = query + " " + note["claim"]
+                reconsider = await retrieve(c, None, None, review_query, at, limit=4, review=True)
+                related = list({m["id"]: m for m in [*reconsider, *related]}.values())
         if "note" not in state:
             feed = next((feed for feed in self.cfg["feeds"]
                          if feed["id"] == item["metadata"].get("feed")), None)
@@ -513,9 +526,16 @@ class Experience:
                     state["material"] = item["metadata"]
                 else:
                     item["metadata"] = material
+            if "reading_depth" not in state:
+                state["reading_depth"] = (
+                    "critical" if state.get("question") or any(m["belief_status"] == "contested" for m in related)
+                    else "structured" if len(item["metadata"].get("body", "")) > self.cfg["chunk_characters"]
+                    else "ordinary"
+                )
             try:
                 note = await comprehension_step(
-                    self.model, item, related, state.setdefault("progress", {})
+                    self.model, item, related, state.setdefault("progress", {}),
+                    depth=state["reading_depth"],
                 )
             except (InvalidModelOutput, TimeoutError, aiohttp.ClientError) as exc:
                 await self.stage(c, job, at, "examination", "comprehension_failed",
@@ -523,10 +543,13 @@ class Experience:
                                  error=type(exc).__name__)
                 raise
             if note is not None:
-                state.update(note=note, coverage=item["metadata"]["coverage"],
-                             passage=item["metadata"].get("body", "")[:3000])
+                state.update(
+                    note=note, coverage=item["metadata"]["coverage"],
+                    passage=item["metadata"].get("body", "")[:2 * self.cfg["chunk_characters"]],
+                    excerpts=state["progress"].get("evidence_passages", []),
+                )
                 await self.stage(c, job, at, "examination", "comprehended",
-                                 item=item["key"], coverage=state["coverage"])
+                                 item=item["key"], coverage=state["coverage"], depth=state["reading_depth"])
                 state.pop("progress", None)
                 state.pop("transcript", None)
                 state.pop("material", None)
@@ -536,19 +559,55 @@ class Experience:
         note = state["note"]
         # Independent retention sees only public experiences. Private conversations affect sharing only.
         if "retention" not in state:
+            source_excerpts = [state.get("passage", ""), *state.get("excerpts", [])]
+
+            def validate_reading(raw):
+                assessment = raw.get("assessment")
+                decision = retention(
+                    {k: v for k, v in raw.items() if k not in ("assessment", "abstraction")},
+                    {m["id"] for m in related},
+                )
+                if assessment is not None:
+                    if not isinstance(assessment, dict) or set(assessment) != {"quote", "quality", "reason"}:
+                        raise InvalidModelOutput("reading assessment")
+                    quote = string(assessment, "quote", 500)
+                    quality = assessment["quality"]
+                    if not any(quote in excerpt for excerpt in source_excerpts) or quality not in ("limited", "substantial"):
+                        raise InvalidModelOutput("reading quotation or quality")
+                    if state["coverage"] in ("feed excerpt", "search excerpt", "abstract"):
+                        quality = "limited"
+                    decision["assessment"] = {
+                        "quote": quote, "quality": quality,
+                        "reason": string(assessment, "reason", 300),
+                    }
+                if raw.get("abstraction") is not None:
+                    if assessment is None or state.get("reading_depth") not in ("structured", "critical"):
+                        raise InvalidModelOutput("abstraction requires an assessed source passage")
+                    decision["abstraction"] = abstraction.candidate(raw["abstraction"])
+                return decision
+
             try:
                 state["retention"] = (
                     await decide(
                         self.model,
                         "reading",
-                        RETAIN,
+                        RETAIN + """
+For a consequential CREATE, MERGE or CONTRADICT, add assessment only when the supplied source excerpt addresses the same
+population, time and conditions. Its fields are quote (an exact excerpt, at most 500 characters),
+quality (limited for indirect evidence, substantial for explicit findings with traceable methods),
+and reason (which observations and limitations justify the relationship, at most 300 characters).
+An alternative interpretation on its own is not empirical evidence. Otherwise omit assessment.
+""" + (abstraction.EXTRACT if state.get("reading_depth") in ("structured", "critical") else ""),
                         {
+                            "source_excerpts": source_excerpts,
+                            **({"mechanisms": abstraction.MECHANISMS}
+                               if state.get("reading_depth") in ("structured", "critical") else {}),
                             "observation": note,
                             "source": item["title"],
                             "coverage": state["coverage"],
                             "memories": related,
                         },
-                        lambda raw: retention(raw, {m["id"] for m in related}),
+                        validate_reading,
                     )
                     if retained
                     else {"action": "NO_ACTION"}
@@ -557,7 +616,7 @@ class Experience:
                 state["retention"] = {"action": "NO_ACTION"}
                 state["retention_failure"] = type(exc).__name__
             if (
-                state["coverage"] == "metadata only"
+                state["coverage"] in ("metadata only", "unavailable")
                 and state["retention"]["action"] != "NO_ACTION"
             ):
                 state["retention"].update(
@@ -567,6 +626,8 @@ class Experience:
                     fact="Available title only: " + item["title"][:400],
                     confidence=0.7,
                 )
+                state["retention"].pop("assessment", None)
+                state["retention"].pop("abstraction", None)
             if state["retention"]["action"] not in ("NO_ACTION", "ARCHIVE"):
                 state["embedding"] = await self.model.embed(state["retention"]["fact"])
             await reflection.checkpoint(c, job, state)
@@ -706,12 +767,15 @@ class Experience:
                 "SELECT question FROM research_question WHERE id=$1 AND status='open'",
                 state["question"],
             )
-            passage = state.get("passage", item["metadata"].get("body", "")[:3000])
-            if question and passage:
+            passages = [
+                state.get("passage", item["metadata"].get("body", "")[:3000]),
+                *state.get("excerpts", []),
+            ]
+            if question and any(passages):
 
                 def supported(raw):
                     quote = string(raw, "answer_quote", 500, True)
-                    if quote and quote not in passage:
+                    if quote and not any(quote in passage for passage in passages):
                         raise InvalidModelOutput("answer evidence")
                     return quote
 
@@ -719,7 +783,7 @@ class Experience:
                     self.model,
                     "reading",
                     "Return answer_quote, an exact passage that directly answers the question, or an empty string.",
-                    {"question": question, "passage": passage},
+                    {"question": question, "passage": "\n\n".join(passages)},
                     supported,
                 )
         async with c.transaction():
@@ -757,12 +821,20 @@ class Experience:
                 )
             row = (
                 await reflection.apply(
-                    c, job, state["retention"], (None, None), at, provider
+                    c, job, state["retention"], (None, None), at, provider,
+                    provenance_origin=origin, record_key="media:" + item["key"],
+                    source_item=item["key"],
+                    evidence=epistemics.reading_evidence(
+                        item["key"], state["retention"].get("assessment"),
+                    ),
                 )
                 if retained
                 else None
             )
             if row:
+                mechanism = state["retention"].get("abstraction")
+                if mechanism:
+                    await abstraction.save(c, row, origin, mechanism, at)
                 await c.execute(
                     "UPDATE memory SET concepts=$2,embedding=$3,embedding_space=$4 WHERE id=$1",
                     row,
@@ -789,51 +861,17 @@ class Experience:
                 }
                 await goals.open_question(c, self.world, origin, item["topic"], note["question"],
                                           social["interpretation"], at, social["engagement"], row)
+            research_outcome = None
             if state.get("question"):
-                stance = "challenges" if state["retention"]["action"] == "CONTRADICT" else "supports" if answer else "investigated"
-                resolved = bool(answer) and stance == "supports"
-                await c.execute(
-                    """INSERT INTO research_evidence VALUES($1,$2,$3,$4,$5)
-                    ON CONFLICT DO NOTHING""",
-                    state["question"], origin, stance, social["interpretation"], answer,
+                research_outcome = await investigation.record(
+                    c, state["question"], origin, item["key"], at, answer,
+                    state["retention"].get("assessment"),
+                    state["retention"]["action"] == "CONTRADICT",
+                    social["interpretation"], self.cfg["research_depth"],
                 )
-                await c.execute(
-                    """UPDATE research_question q SET depth=depth+1,updated=$4,
-                    status=CASE WHEN $5 THEN 'resolved'
-                        WHEN $2='investigated' AND
-                        (SELECT count(*) FROM (
-                            SELECT role FROM research_evidence
-                            WHERE question_id=q.id AND role<>'origin'
-                            AND origin>coalesce((SELECT max(origin) FROM research_evidence
-                                WHERE question_id=q.id AND role='origin'),0)
-                            ORDER BY origin DESC LIMIT $6
-                        ) recent WHERE role='investigated') >= $6 THEN 'exhausted'
-                        ELSE 'open' END,
-                    interpretation=CASE WHEN $2 IN ('supports','challenges') THEN $3 ELSE interpretation END,
-                    next_action=CASE WHEN $5 THEN 'RESOLVE' WHEN $2='challenges' THEN 'COMPARE_EVIDENCE'
-                        ELSE 'INVESTIGATE' END WHERE id=$1""",
-                    state["question"], stance, social["interpretation"], at, resolved,
-                    self.cfg["research_depth"],
-                )
-                goal = await c.fetchrow(
-                    """SELECT g.id,q.status FROM goal g JOIN research_question q ON q.id=g.question_id
-                    WHERE q.id=$1 AND g.status='ACTIVE'""",
-                    state["question"],
-                )
-                if goal:
-                    await goals.progress(
-                        c,
-                        goal["id"],
-                        origin,
-                        at,
-                        complete=resolved,
-                        exhausted=goal["status"] == "exhausted",
-                    )
-                await c.execute(
-                    "UPDATE research_question SET next_action='DEFER' WHERE id=$1 AND status='exhausted'",
-                    state["question"],
-                )
-            signal = (0.7 if answer else 0.3) if state.get("question") else social["engagement"]
+            signal = (
+                0.7 if research_outcome in ("candidate_answer", "conflicting_evidence") else 0.3
+            ) if state.get("question") else social["engagement"]
             previous_weight = await c.fetchval("SELECT weight FROM interest WHERE topic=$1", item["topic"])
             if previous_weight is None and state["coverage"] not in ("metadata only", "unavailable") and (
                 social["unresolved_question"] or note["question"]
@@ -901,7 +939,7 @@ class Experience:
                     social["desire_to_discuss"], social["engagement"], [row] if row else [],
                     [origin], at,
                 )
-            if state.get("question"):
+            if research_outcome in ("candidate_answer", "conflicting_evidence"):
                 await c.execute(
                     """UPDATE discovery_motivation SET salience=least(1,salience + .15),
                     last_reinforced_at=$2,evidence_refs=array_append(evidence_refs,$3)

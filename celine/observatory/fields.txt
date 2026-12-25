@@ -29,7 +29,7 @@ media_encounter|session item at selected
 media_item|key provider url title topic metadata discovered examined fingerprint saved_for
 media_provider_health|provider status checked retry_at failures capabilities
 media_stage|opportunity stage at outcome detail
-memory|id author channel topic fact source at confidence superseded category origin inferred importance confirmed review_at concepts identity
+memory|id author channel topic fact source at confidence superseded category origin inferred importance confirmed review_at concepts identity proposition_id
 memory_evidence|memory_id origin at kind
 memory_link|earlier later relation evidence confidence at
 outbox|id author channel guild reason ref due expires state body attempts receipt sent_at first_send error grounded_activity draft origin topic evaluated decision evaluated_at intention_id cognition_id continuation_url visual_revision_id visual_editable
@@ -49,3 +49,10 @@ world|id cursor_at chat_until current_activity identity_hash replay_floor versio
 world_actor|id role policy_version
 world_belief_revision|observer proposition observation revised_at prior estimate signal
 world_observation|id observer origin subject kind observed_at available_at content reliability
+epistemic_proposition|id author channel claim_kind claim_key claim initial_confidence confidence status created_at revised_at
+epistemic_evidence|id proposition_id evidence_memory origin relation kind independence_key source_item passage assessment weight at
+epistemic_revision|id proposition_id evidence_id previous_confidence confidence previous_status status at
+memory_provenance|memory_id origin source_item record_key passage parent_memory
+investigation_attempt|origin question_id source_item passage_key outcome at
+belief_exposure|message_id proposition_id claim communicated_at
+memory_abstraction|memory_id origin mechanism mapping condition boundary implication at

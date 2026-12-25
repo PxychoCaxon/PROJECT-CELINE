@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from . import decision, goals, mental_state, visual, voice_calls
+from . import corrections, decision, goals, mental_state, visual, voice_calls
 from .contracts import Interpreter, Transport
 from .db import enqueue, event, log, now
 from .intentions import form_social, queue_discovery
@@ -648,6 +648,8 @@ class Workers:
             return Eligibility("CANCEL", "voice_session_ended")
         if row["reason"] == "webhook":
             return Eligibility("ALLOW", "authorized")
+        if row["decision"] == "CORRECT_BELIEF" and not await corrections.pending(c, row["intention_id"]):
+            return Eligibility("CANCEL", "belief_changed")
         if row["decision"] == "SHARE_ARTIFACT" and (
             not self.world.cfg.get("visual_enabled") or not self.world.cfg.get("visual_sharing")
             or not row["visual_revision_id"]
@@ -970,6 +972,7 @@ class Workers:
                         "reported_facts",
                         "beliefs_and_opinions",
                         "participant_impressions",
+                        "structural_analogies",
                         "active_memories",
                         "relational_state",
                         "episodic_memory",
@@ -1211,6 +1214,7 @@ class Workers:
                         key, row["origin"], row["intention_id"], self.clock(),
                     )
                 if row["reason"] != "webhook":
+                    await corrections.capture(c, row, body, self.clock())
                     delivered = await event(
                         c,
                         self.clock(),
