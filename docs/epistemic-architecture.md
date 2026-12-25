@@ -66,3 +66,32 @@ The new comprehension branch makes no extra inference call per chunk, and the se
 | E7 | P2 | Topic matches could be mistaken for progress, and hypotheses could become research automatically. Separate attempts and evidence, and require a test and limit before promotion. | Duplicate and dormancy fixtures pass. Automated truth adjudication, strategy-level planning and paraphrase-aware progress remain open. |
 | E8 | P2 | Surface terms miss cross-domain mechanisms. A scoped mechanism index gives the model condition and failure boundary. | Controlled retrieval contributes a distinct result. Free-form structural retrieval and analogy calibration remain open. |
 | E9 | P3 | One-step appraisal could consume the remainder of a useful window. A bounded recovery alternative can preserve a later decision. | A deterministic timing comparison covers one reservation case. Longer sequences and uncertain-duration optimization remain open. |
+
+## Verification limits
+
+| Capability | Present limit and strongest verified behavior |
+| --- | --- |
+| Independently adjudicate external evidence | `Experience.read` sees item metadata and accessible excerpts. A quotation check proves that the text occurred in the supplied material. It supplies no verified mapping from reports to underlying samples or replications. DOI counting inferred independence too readily, and asking the same model to rate its own certainty did not supply independent evidence. The current path pools uncertain reports. Verified external study metadata or an independent adjudicator would enable stronger revision and explicit question resolution. |
+| Generalize across topics and across time | `abstraction.recall` uses explicit mechanism cues and returns prior source passages with applicability limits. A read can nominate more abstract material, but the current controlled comparison tests retrieval contribution rather than improved decisions in unseeded situations. Testing downstream use requires delayed tasks with independently authored answers, distracting analogies and conditions where memory is withheld. |
+| Report model-level calibration and production costs | Fixture models make persistence and state transitions reproducible. No comparably configured live reading/wording model or evaluation corpus was available for this branch. The observed test and simulation outcomes establish runtime behavior under controlled inputs. Generalizing those results requires multiple live runs with paired inputs, model and token budgets, independent adjudication, and separate storage and latency measurements. |
+
+These are limits of the available evidence and evaluation, and they remain open in the failure-mode register.
+
+## Paired runtime comparison
+
+The original revision and the published implementation each ran `python -m tests.behavioral_evaluation --days 7 --seed 17 --counterfactual` on PostgreSQL 17 with the same deterministic fixture. Each revision ran once with participant input and once without it.
+
+| Measure | Baseline, present | Branch, present | Baseline, absent | Branch, absent |
+| --- | ---: | ---: | ---: | ---: |
+| Reading / discovery calls | 17 / 14 | 17 / 14 | 17 / 14 | 17 / 14 |
+| Research evidence rows / threads | 4 / 1 | 4 / 1 | 4 / 1 | 4 / 1 |
+| Events counted as research goal progress | 3 | 0 | 3 | 0 |
+| Delivered messages | 8 | 8 | 0 | 0 |
+| Budget violations | 0 | 0 | 0 | 0 |
+| Unsupported source links | 0 | 0 | 0 | 0 |
+
+Both implementations exhausted the same investigation. The branch recorded its attempts without giving them progress credit, consistent with the fixture yielding no candidate answer. A separate known-answer test supplies a novel passage and observes one progress increment while the question stays open. The paired run supports the change in bookkeeping and gives a same-fixture call-count comparison. It cannot establish live model accuracy or production resource use.
+
+## Release verification
+
+The branch's full PostgreSQL suite reported 169 tests, with 164 passing and five environment-dependent skips. The final reading change narrowed when reconsideration runs and checked research quotations against the additional verified excerpts. A 24-test targeted run covered the published runtime after that change. Separate application processes passed the existing prepare/recover fixture, recovering the conversation, voice memory, reading checkpoint, reservation and reflection. Static checks covered the Python sources, the observatory JavaScript and the patch.
