@@ -228,8 +228,9 @@ class Engine:
                     min(stop, paused["paused_until"]),
                     paused["reason"],
                 ), None
-        routine = await discretionary(c, self.world, routine, at)
-        end = min(stop, routine.end) if routine.kind == "draw" else stop
+        available = Slot(routine.kind, routine.start, stop, routine.reason)
+        routine = await discretionary(c, self.world, available, at)
+        end = min(stop, routine.end)
         return Slot(routine.kind, at, end, routine.reason, routine.comparison), None
 
     async def advance(self, c, at, *, batch=False):

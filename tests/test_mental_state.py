@@ -1,7 +1,7 @@
 from datetime import timedelta
 from unittest.mock import AsyncMock
 
-from celine import mental_state, world_experience
+from celine import epistemics, mental_state, world_experience
 from celine.db import event
 from celine.knowledge import link, remember, retrieve
 from celine.workers import Workers
@@ -226,7 +226,12 @@ class SubjectivePipeline(test_pipeline.DatabaseCase):
             confidence=0.9,
             importance=0.8,
         )
-        await link(self.c, prior, evidence, "CONTRADICTS", provenance, 0.85, self.t)
+        await link(
+            self.c, prior, evidence, "CONTRADICTS", provenance, 0.85, self.t,
+            evidence=epistemics.Evidence(
+                "observation", "Recorded a different time limit", 2, f"observation:{provenance}",
+            ),
+        )
         await self.drain_cognition()
         context = await mental_state.snapshot(self.c, self.t, mental_state.PRIVATE)
         self.assertEqual(context["active_memories"][0]["id"], prior)

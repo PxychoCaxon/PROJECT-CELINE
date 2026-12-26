@@ -8,6 +8,22 @@ from .mental_state import load
 from .world import Slot
 from . import visual_store
 
+PLANNED_RECOVERY = "independent: recovery before reconsidering an investigation"
+
+
+def recovery_value(needs):
+    return (
+        0.17 + 0.27 * needs["rest"] + 0.20 * (1 - needs["energy"])
+        + 0.13 * (1 - needs["attention"]) + 0.12 * needs["load"]
+    )
+
+
+def investigation_value(needs, opportunity):
+    return (
+        0.24 + 0.20 * needs["curiosity"] + 0.15 * opportunity["weight"]
+        + 0.23 * opportunity["goal"] - 0.16 * needs["load"]
+    )
+
 
 def compare_opportunities(routine, at, needs, opportunity, practice, concerns, drawing):
     """Compare feasible activities using ordinal value and effort estimates."""
@@ -15,15 +31,13 @@ def compare_opportunities(routine, at, needs, opportunity, practice, concerns, d
         "routine": (routine, 0.35),
         "recovery": (
             Slot("rest", at, routine.end, "independent: recovering attention"),
-            0.17 + 0.27 * needs["rest"] + 0.20 * (1 - needs["energy"])
-            + 0.13 * (1 - needs["attention"]) + 0.12 * needs["load"],
+            recovery_value(needs),
         ),
     }
     if opportunity:
         candidates["investigation"] = (
             Slot("read", at, routine.end, "independent: " + opportunity["topic"][:100]),
-            0.24 + 0.20 * needs["curiosity"] + 0.15 * opportunity["weight"]
-            + 0.23 * opportunity["goal"] - 0.16 * needs["load"],
+            investigation_value(needs, opportunity),
         )
     if practice and needs["energy"] > 0.55 and needs["rest"] < 0.6 and needs["load"] < 0.65:
         candidates["practice"] = (
@@ -45,7 +59,23 @@ def compare_opportunities(routine, at, needs, opportunity, practice, concerns, d
     }
     selected = max(scores, key=scores.get)
     slot = candidates[selected][0]
-    return Slot(slot.kind, slot.start, slot.end, slot.reason, {"selected": selected, "scores": scores})
+    comparison = {"selected": selected, "scores": scores}
+    if selected == "recovery" and opportunity and opportunity["goal"]:
+        window = routine.end - at
+        # Compare spending the whole feasible window on recovery with recovering,
+        # then re-evaluating the investigation at the midpoint.
+        if window >= timedelta(minutes=40):
+            midpoint = at + window / 2
+            projected = advance_needs(needs, "rest", (window / 2).total_seconds())
+            follow_on = investigation_value(projected, opportunity) - 0.04
+            if (
+                projected["attention"] >= 0.22 and projected["energy"] >= 0.15
+                and follow_on > recovery_value(projected)
+            ):
+                comparison["plan"] = ["rest", "reconsider investigation"]
+                comparison["reconsider_at"] = midpoint.isoformat()
+                return Slot(slot.kind, slot.start, midpoint, PLANNED_RECOVERY, comparison)
+    return Slot(slot.kind, slot.start, slot.end, slot.reason, comparison)
 
 
 async def discretionary(c, world, routine, at):
@@ -172,7 +202,11 @@ async def opportunities(c, world, activity, begin, now, cause):
         await schedule(
             c, begin, "reflection.run", "reflect:" + str(day), {"day": str(day)}, cause
         )
-    if not begin <= now < activity["ends"] or activity["kind"] not in ("read", "rest"):
+    if (
+        not begin <= now < activity["ends"]
+        or activity["kind"] not in ("read", "rest")
+        or activity["reason"] == PLANNED_RECOVERY
+    ):
         return
     needs = await c.fetchval("SELECT needs FROM world")
     if (
@@ -234,9 +268,10 @@ async def poll_opportunities(c, world, at):
         goal = await c.fetchrow(
             """SELECT g.id,g.progress,g.origin,g.review_at FROM goal g JOIN research_question q ON q.id=g.question_id
             WHERE g.status='ACTIVE' AND q.status='open' AND g.review_at<=$1 AND EXISTS(
-            SELECT FROM activity WHERE status='active' AND kind IN ('read','rest','review'))
+            SELECT FROM activity WHERE status='active' AND kind IN ('read','rest','review') AND reason<>$2)
             ORDER BY g.priority DESC,g.review_at LIMIT 1""",
             at,
+            PLANNED_RECOVERY,
         )
         if goal:
             await c.execute(

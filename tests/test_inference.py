@@ -316,7 +316,9 @@ class LedgerTests(unittest.IsolatedAsyncioTestCase):
     async def test_existing_schema_migration_preserves_ledger(self):
         with tempfile.TemporaryDirectory() as path:
             root = Path(path)
-            for migration in sorted(Path("migrations").glob("*.sql"))[:-1]:
+            for migration in sorted(Path("migrations").glob("*.sql")):
+                if migration.name >= "015_":
+                    break
                 (root / migration.name).write_bytes(migration.read_bytes())
             # Rebuild a disposable schema as it would exist before this release.
             async with self.inner.acquire() as c:
@@ -330,7 +332,8 @@ class LedgerTests(unittest.IsolatedAsyncioTestCase):
             async with self.acquire() as c:
                 self.assertEqual(await c.fetchval("SELECT calls FROM daily_usage"), 9)
                 self.assertEqual(await c.fetchval("SELECT count(*) FROM inference_attempt"), 0)
-                self.assertEqual(await c.fetchval("SELECT count(*) FROM celine_migration"), 15)
+                self.assertEqual(await c.fetchval("SELECT count(*) FROM celine_migration"),
+                                 len(list(Path("migrations").glob("*.sql"))))
 
     async def test_mixed_dispatch_and_dst_metering(self):
         seen = []

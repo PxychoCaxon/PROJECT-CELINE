@@ -116,7 +116,10 @@ class FixtureModel(Model):
                 confidence=0.7,
             )
         if "record" in data or "episodes" in data:
-            return {"summary": "An episode about cooperation, with uncertainty."}
+            result = {"summary": "An episode about cooperation, with uncertainty."}
+            if "Each candidate has kind" in instruction:
+                result["candidates"] = []
+            return result
         if "sources" in data:
             return {"hypothesis": "", "refs": []}
         return dict(
@@ -591,7 +594,8 @@ class CognitivePipeline(DatabaseCase):
         self.assertEqual([row["role"] for row in links], ["origin", "supports"])
         self.assertEqual(links[0]["origin"], episode["origin"])
         self.assertEqual(links[1]["passage"], item["metadata"]["body"])
-        self.assertEqual(await self.c.fetchval("SELECT status FROM goal WHERE id=$1", gid), "COMPLETED")
+        self.assertEqual(await self.c.fetchval("SELECT status FROM goal WHERE id=$1", gid), "ACTIVE")
+        self.assertEqual(await self.c.fetchval("SELECT outcome FROM investigation_attempt"), "candidate_answer")
 
     async def test_cross_source_choice_revision_and_abstention(self):
         await self.reading_slot()
@@ -614,11 +618,12 @@ class CognitivePipeline(DatabaseCase):
         )
         self.model.relation = "CONTRADICT"
         await self.run_read("youtube")
-        self.assertLess(
-            await self.c.fetchval("SELECT confidence FROM memory WHERE id=$1", earlier["id"]),
+        self.assertEqual(
+            await self.c.fetchval("SELECT confidence FROM epistemic_proposition WHERE id=$1", earlier["proposition_id"]),
             earlier["confidence"],
         )
         self.assertEqual(await self.c.fetchval("SELECT relation FROM topic_edges"), "CONTRADICTS")
+        self.assertEqual(await self.c.fetchval("SELECT weight FROM epistemic_evidence"), 0)
         self.assertTrue(
             all(len(d["candidates"]) <= 3 for _, _, d in self.model.calls if "candidates" in d)
         )
@@ -673,6 +678,67 @@ class CognitivePipeline(DatabaseCase):
         self.assertTrue(
             await self.c.fetchval("SELECT receipt IS NOT NULL FROM outbox WHERE reason='discovery'")
         )
+
+    async def test_material_revision_corrects_a_delivered_practical_discovery(self):
+        await self.receive("bye")
+        await self.process()
+        await self.worker.outbox(self.c)
+        self.t += 20 * MINUTE
+        await self.reading_slot()
+        claim = "Practice reliably transfers to untrained working memory tasks."
+        passage = "The controlled comparisons did not show transfer to untrained working memory tasks."
+        original = self.model.ask
+
+        async def appraise(instruction, data, **kwargs):
+            result = await original(instruction, data, **kwargs)
+            if "previously_examined" in data and self.model.share == "SHARE":
+                result["communicative_purpose"] = "SHARE_PRACTICAL_DISCOVERY"
+            if "observation" in data:
+                if self.model.share == "SHARE":
+                    result["fact"] = claim
+                else:
+                    prior = next(m for m in data["memories"] if m["fact"] == claim)
+                    result.update(
+                        action="CONTRADICT", ref=prior["id"], fact=passage,
+                        assessment={"quote": passage, "quality": "substantial", "reason": "Controlled comparisons."},
+                    )
+            return result
+
+        async def wording(data, reason):
+            return claim if reason == "discovery" else "here."
+
+        self.model.ask = appraise
+        self.model.render = wording
+        self.model.share = "SHARE"
+        await store_item(self.c, article(), self.t)
+        await self.run_read("rss")
+        await self.worker.outbox(self.c)
+        self.assertEqual(await self.c.fetchval("SELECT claim FROM belief_exposure"), claim)
+        self.model.share = "DO_NOTHING"
+        self.t += MINUTE
+        await self.reading_slot()
+        item = article(2)
+        item["metadata"].update(body=passage, coverage="feed content")
+        await store_item(self.c, item, self.t)
+        await self.run_read("rss")
+        self.assertEqual(await self.c.fetchval(
+            "SELECT count(*) FROM intention WHERE kind='CORRECT_BELIEF'",
+        ), 1)
+        await self.worker.outbox(self.c)
+        self.assertEqual(await self.c.fetchval(
+            "SELECT error FROM outbox WHERE decision='CORRECT_BELIEF'",
+        ), "cooldown")
+        self.t = await self.c.fetchval("SELECT due FROM outbox WHERE decision='CORRECT_BELIEF'")
+        await self.reading_slot()
+        await self.worker.outbox(self.c)
+        sent = await self.c.fetchrow(
+            "SELECT body,state,author,channel FROM outbox WHERE decision='CORRECT_BELIEF'",
+        )
+        self.assertEqual((sent["state"], sent["author"], sent["channel"]), ("sent", "7", "9"))
+        self.assertIn(passage, sent["body"])
+        self.assertEqual(await self.c.fetchval(
+            "SELECT status FROM intention WHERE kind='CORRECT_BELIEF'",
+        ), "FULFILLED")
 
     async def test_discovery_reconsidered_in_conversation(self):
         await self.receive("goodnight")
@@ -762,8 +828,9 @@ class CognitivePipeline(DatabaseCase):
                 break
             await self.exp.work(self.c)
         self.assertEqual(
-            await self.c.fetchval("SELECT status FROM goal WHERE id=$1", goal["id"]), "COMPLETED"
+            await self.c.fetchval("SELECT status FROM goal WHERE id=$1", goal["id"]), "ACTIVE"
         )
+        self.assertEqual(await self.c.fetchval("SELECT progress FROM goal WHERE id=$1", goal["id"]), 1)
         self.assertEqual(
             await self.c.fetchval("SELECT status FROM intention WHERE id=$1", iid), "FULFILLED"
         )

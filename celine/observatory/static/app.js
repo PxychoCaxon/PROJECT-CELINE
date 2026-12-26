@@ -642,6 +642,13 @@ const specials = {
 };
 const labels = {
   memory_link: "Association atlas",
+  memory_provenance: "Source records",
+  memory_abstraction: "Mechanisms",
+  epistemic_proposition: "Propositions",
+  epistemic_evidence: "Evidence assessments",
+  epistemic_revision: "Belief revisions",
+  belief_exposure: "Delivered claims",
+  investigation_attempt: "Investigation attempts",
   decision_trace: "Decision laboratory",
   activity: "Timeline",
   visual_artifact: "Gallery",
@@ -654,6 +661,13 @@ const labels = {
 };
 const primary = {
   memory: "fact",
+  epistemic_proposition: "claim",
+  epistemic_evidence: "assessment",
+  epistemic_revision: "status",
+  belief_exposure: "claim",
+  investigation_attempt: "outcome",
+  memory_provenance: "record_key",
+  memory_abstraction: "mapping",
   research_question: "question",
   goal: "description",
   intention: "motivation",

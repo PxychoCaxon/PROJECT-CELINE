@@ -4,7 +4,7 @@ import math
 import re
 from datetime import timedelta
 
-from .db import event
+from . import abstraction, epistemics
 
 ALIASES = {
     "cooperation": (
@@ -130,7 +130,7 @@ def embedding_parts(vector):
 
 
 async def retrieve(
-    c, author, channel, query, at, limit=10, vector=None, categories=None
+    c, author, channel, query, at, limit=10, vector=None, categories=None, *, review=False
 ):
     vector, space = embedding_parts(vector)
     keys = sorted(terms(query))[:40]
@@ -143,19 +143,29 @@ async def retrieve(
         if native
         else ""
     )
+    if review and not (tags or keys):
+        return []
+    eligibility = (
+        """(m.concepts && $4::text[] OR to_tsvector('simple',m.fact||' '||m.topic)
+            @@ websearch_to_tsquery('simple',$5))"""
+        if review else "NOT m.superseded AND (m.review_at IS NULL OR m.review_at>$3)"
+    )
     args = [author, channel, at, tags, " OR ".join(keys), categories]
     if native:
         args.extend((vector, space))
     rows = await c.fetch(
-        """SELECT id,topic,fact,confidence,importance,at,source,category,origin,inferred,
-        concepts,embedding,embedding_space,author,confirmed FROM memory WHERE NOT superseded AND (review_at IS NULL OR review_at>$3)
-        AND (author IS NULL OR (author=$1 AND channel=$2)) AND at<=$3
+        """SELECT m.id,m.topic,m.fact,coalesce(p.confidence,m.confidence) AS confidence,m.importance,m.at,
+        m.source,m.category,m.origin,m.inferred,m.concepts,m.embedding,m.embedding_space,m.author,m.confirmed,
+        m.proposition_id,p.status AS belief_status,m.superseded,(m.review_at<=$3) IS TRUE AS dormant
+        FROM memory m LEFT JOIN epistemic_proposition p ON p.id=m.proposition_id
+        WHERE """ + eligibility + """
+        AND (m.author IS NULL OR (m.author=$1 AND m.channel=$2)) AND m.at<=$3
         AND ($6::text[] IS NULL OR category=ANY($6))
         ORDER BY """
         + ordering
         + """(concepts && $4::text[]) DESC,
         ts_rank(to_tsvector('simple',fact||' '||topic),websearch_to_tsquery('simple',$5)) DESC,
-        at DESC,id DESC LIMIT 128""",
+        m.at DESC,m.id DESC LIMIT 128""",
         *args,
     )
 
@@ -172,7 +182,7 @@ async def retrieve(
             + 0.20 * overlap
             + 0.15 * m["importance"]
             + 0.10 * math.exp(-age / 45)
-            + 0.10 * m["confidence"]
+            + 0.10 * (0 if review else m["confidence"])
             + 0.10 * (author is not None and m["author"] == author)
             + 0.05 * overlap
         )
@@ -196,7 +206,9 @@ async def retrieve(
             JOIN memory b ON b.id=l.later WHERE (earlier=ANY($1::bigint[]) OR later=ANY($1::bigint[]))
             AND (a.author IS NULL OR (a.author=$2 AND a.channel=$3))
             AND (b.author IS NULL OR (b.author=$2 AND b.channel=$3))
-            AND l.at<=$4 AND a.at<=$4 AND b.at<=$4 ORDER BY l.at DESC LIMIT 8""",
+            AND l.at<=$4 AND a.at<=$4 AND b.at<=$4
+            ORDER BY CASE l.relation WHEN 'CONTRADICTS' THEN 0 WHEN 'SUPPORTS' THEN 1 ELSE 2 END,
+                l.at DESC,l.earlier,l.later LIMIT 8""",
             list(by_id),
             author,
             channel,
@@ -246,6 +258,9 @@ async def cognitive_recall(c, author, channel, query, at, limit, state, vector=N
     channels["reported_facts"] = [
         m for m in ranked if m["category"] not in (*episodic, *beliefs, *relational)
     ][:limit]
+    analogies = await abstraction.recall(c, author, channel, cues, at)
+    if analogies:
+        channels["structural_analogies"] = analogies
     return channels
 
 
@@ -293,7 +308,7 @@ async def remember(
     )
 
 
-async def link(c, earlier, later, relation, origin, confidence, at):
+async def link(c, earlier, later, relation, origin, confidence, at, *, evidence=None):
     if (
         relation
         not in (
@@ -307,51 +322,16 @@ async def link(c, earlier, later, relation, origin, confidence, at):
         or earlier == later
     ):
         raise ValueError("invalid memory relation")
-    new = await c.fetchval(
-        """INSERT INTO memory_link VALUES($1,$2,$3,$4,$5,$6)
-        ON CONFLICT DO NOTHING RETURNING earlier""",
-        earlier,
-        later,
-        relation,
-        origin,
-        confidence,
-        at,
-    )
-    if new and relation in ("CONTRADICTS", "SUPPORTS"):
-        source = await c.fetchrow(
-            """SELECT m.source,m.origin,e.kind
-            FROM memory m LEFT JOIN event e ON e.id=m.origin WHERE m.id=$1""", later,
+    async with c.transaction():
+        # A shared proposition must never be revised from a private conversation.
+        new = await c.fetchval(
+            """INSERT INTO memory_link
+            SELECT a.id,b.id,$3,$4,$5,$6 FROM memory a CROSS JOIN memory b
+            WHERE a.id=$1 AND b.id=$2 AND (
+                (a.author IS NOT DISTINCT FROM b.author AND a.channel IS NOT DISTINCT FROM b.channel)
+                OR ($3='DISCOVERED_THROUGH' AND a.author IS NULL))
+            ON CONFLICT DO NOTHING RETURNING earlier""",
+            earlier, later, relation, origin, confidence, at,
         )
-        if source["source"]:
-            lineage, factor = "inbound:" + source["source"], 1.0
-        elif source["kind"] and source["kind"].startswith(("assessment.", "institution.", "activity.")):
-            lineage, factor = "event:" + str(source["origin"]), 1.0
-        else:
-            # Reproducing sources with unknown independence cannot provide
-            # repeated confidence increases for this proposition.
-            lineage, factor = "unverified", 0.5
-        delta = (0.05 if relation == "SUPPORTS" else -0.2) * confidence * factor
-        counted = await c.fetchval(
-            """INSERT INTO confidence_evidence VALUES($1,$2,$3,$4,$5)
-            ON CONFLICT DO NOTHING RETURNING memory_id""", earlier, relation, lineage, origin, delta,
-        )
-        if counted is None:
-            return
-        await c.execute(
-            """UPDATE memory SET confidence=CASE WHEN $2::real>0 THEN greatest(confidence,least(.98,confidence+$2))
-            ELSE least(confidence,greatest(.1,confidence+$2)) END,
-            confirmed=greatest(confirmed,$3),
-            review_at=CASE WHEN review_at <= $3 AND $2 > 0 AND $4 AND importance>=.3 AND NOT superseded
-            THEN $3::timestamptz+interval '30 days' ELSE review_at END WHERE id=$1""",
-            earlier, delta, at, factor == 1.0,
-        )
-        await event(
-            c,
-            at,
-            "memory.belief.revised",
-            str(earlier),
-            parent_id=origin,
-            relation=relation,
-            evidence=later,
-            dependence="established_lineage" if factor == 1.0 else "unverified_lineage",
-        )
+        if new and relation in ("CONTRADICTS", "SUPPORTS"):
+            await epistemics.revise(c, earlier, later, relation, origin, at, evidence)

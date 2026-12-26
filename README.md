@@ -239,7 +239,7 @@ She does not necessarily have to tell you about it.
 
 Beyond her RSS and Atom feeds, the autonomous reading pipeline can examine YouTube material and web sources with the appropriate providers. An examined item can be discarded, privately retained, investigated further or considered for sharing. Engagement can also influence subsequent interests.
 
-An unresolved question can become her research objective. When a review interval comes along, the application can consider available providers and schedule another bounded investigation. A relevant passage can supply evidence of progress or completion.
+An unresolved question can become her research objective. When a review interval comes along, the application can consider available providers and schedule another bounded investigation. A relevant passage can advance the investigation. Repeated passages and searches that yield no evidence can put the question aside for later review.
 
 Suppose she instead forms an intention to discuss her discovery with you.
 
@@ -327,7 +327,9 @@ In fact, you might have continued believing her had she not contacted you again.
 
 But we gave her an opinion earlier. What becomes of it now?
 
-The cognitive runtime can retain a proposition alongside its supporting evidence. Contradictory evidence can lower its confidence without erasing the original observation. The same evidence lineage cannot repeatedly supply the same confidence adjustment.
+The cognitive runtime can retain a proposition alongside supporting and conflicting evidence. An assessment tied to a source passage can change her confidence without erasing the original observation. Reports whose independence is unknown have a capped contribution, even when they come from different publishers.
+
+The exchange illustrates what a correction can look like. Today, this path covers practical discoveries sent in private messages that reproduce the retained claim. A material revision can queue a correction through the same delivery checks as other outreach.
 
 The next time someone asks her about cognitive training, the application can retrieve her revised belief and the evidence behind it.
 
@@ -345,11 +347,11 @@ Today she read about repeated games. She also spent some time discussing your re
 
 None of those things needs to become a conversation tonight.
 
-During sleep, the nightly reflection process can compress the day's records into episodes, select significant material for retention and compare it with earlier memories. Future usefulness, personal relevance, novelty, significance, recurrence and continuity help determine what deserves further consideration.
+During sleep, nightly reflection reads the day's records in bounded batches. It can retain significant details with their excerpts before making episode summaries. It can resume from a saved checkpoint if the night ends before the work does.
 
 With dream associations enabled, it can also propose a tentative connection between retained memories. Suppose it connects something she read about cooperation with the misleading intelligence reports in your game. Perhaps the prospect of future encounters changes whether a commander can afford to mislead an opponent.
 
-The association is not evidence that the idea is true. It can be retained as a hypothesis, linked to its source memories, and can give rise to a question for further investigation. A dormant question can become active again if new evidence appears.
+The association is not evidence that the idea is true. It can be retained as a hypothesis and linked to its source memories. An association with a concrete test and an applicability boundary can become a research question. A dormant question can become active again if new evidence appears.
 
 The next morning, you open Discord.
 
@@ -484,7 +486,7 @@ a^*=\arg\max_{a\in F_t}\mathrm{round}_4
 \left(U(a)-0.04\mathbf{1}_{\mathrm{kind}(a)\ne\mathrm{kind}(a_{\mathrm{routine}})}\right).
 $$
 
-$F_t$ contains only feasible candidates. For example, practice requires $E>0.55$, $R<0.6$ and $L<0.65$; reflection requires an open concern, $L<0.5$ and a non-rest routine. Investigation and drawing need actual opportunities. Attention below 0.22 or energy below 0.15 triggers recovery before this comparison. Existing activities, required sessions and reservations have separate scheduling rules.
+$F_t$ contains only feasible candidates. For example, practice requires $E>0.55$, $R<0.6$ and $L<0.65$; reflection requires an open concern, $L<0.5$ and a non-rest routine. Investigation and drawing need actual opportunities. Attention below 0.22 or energy below 0.15 triggers recovery before this comparison. Existing activities, required sessions and reservations have separate scheduling rules. When recovery wins and the remaining window can accommodate two steps, CELINE can rest until the midpoint and reconsider an active investigation using her updated needs.
 
 The alternative non-comparative policy checks practice, drawing and reflection in order before comparing reading and rest. When that comparison is reached, its scores are
 
@@ -511,32 +513,13 @@ $$
 
 The overlap is the intersection size divided by the smaller term-set size (with a denominator floor of one). Separate context allocations preserve episodes, beliefs and participant impressions alongside factual recall.
 
-Nightly retention candidates receive a weighted heuristic score across usefulness, personal relevance, novelty, significance, recurrence and continuity. Matching recorded consequences can raise the score:
+Nightly reflection screens bounded batches of original records and retains candidates with exact excerpts. In-progress runs from earlier versions can finish using their original checkpoints.
 
-$$
-I=\max\left(
-\frac{\sum_k w_k f_k}{\sum_k w_k},
-\max_{e\in E_m}(0.70s_e+0.30g_e)
-\right).
-$$
+A separate path for reconsideration can retrieve dormant and superseded material by lexical and concept match. It omits the confidence term in the ordinary rank and surfaces linked contradictions alongside supporting records.
 
-Here $f_k$ are the lexical features, $E_m$ contains matching experience evidence, $s_e$ is its significance and $g_e$ indicates active goal relevance. The evidence maximum is zero when no matching experience exists. Crossing the configured retention threshold makes the candidate eligible for a semantic retention decision; it does not guarantee storage.
+An evidence assessment can affect a proposition's ordinal confidence when it describes an applicable, quoted source passage. The first contribution from a cited work is reused across reports about that work. Reports whose independence is unverified share a capped contribution in each direction. The runtime records material changes and keeps the earlier wording and evidence available for inspection.
 
-For a new, counted supporting or contradictory memory link, confidence changes by
-
-$$
-\Delta c =
-\begin{cases}
-+0.05q\ell & \text{support},\\
--0.20q\ell & \text{contradiction}.
-\end{cases}
-$$
-
-$q$ is link confidence; $\ell=1$ for established source or qualifying event lineage and $0.5$ for unverified lineage. A lineage is counted only once per proposition and relation. For support, $c'=\max(c,\min(0.98,c+\Delta c))$; for contradiction, $c'=\min(c,\max(0.1,c+\Delta c))$.
-
-This is a deliberately asymmetric confidence heuristic, not a Bayesian posterior. It is distinct from the uncertainty trial's probabilistic inference below.
-
-[Recall, importance and confidence](celine/knowledge.py) · [Retention policy](celine/reflection.py)
+[Epistemic architecture and verification](docs/epistemic-architecture.md) · [Recall and importance](celine/knowledge.py) · [Retention policy](celine/reflection.py)
 
 #### 3. Appraisal and the passage of time
 

@@ -63,7 +63,7 @@ def chunks(value, size):
         yield value
 
 
-async def comprehension_step(model, item, memories, progress, task="reading"):
+async def comprehension_step(model, item, memories, progress, task="reading", *, depth="ordinary"):
     cfg = model.world.cfg
     meta = item["metadata"]
     if meta["coverage"] in ("unavailable", "metadata only"):
@@ -87,11 +87,30 @@ Preserve source distinctions and relevant connections. Each field at most 550 ch
     summaries = progress.setdefault("summaries", [])
     cursor = progress.get("cursor", 0)
     if cursor < len(pieces):
-        summaries.append(
-            await decide(
-                model, task, prompt, {**data, "source": pieces[cursor]}, summary
+        passage = pieces[cursor]
+        if depth == "ordinary":
+            note = await decide(model, task, prompt, {**data, "source": passage}, summary)
+        else:
+            focus = (
+                " In uncertainty, check design, rival explanations, measurement and limits of transfer."
+                if depth == "critical" else " Preserve distinct findings, population and applicability."
             )
-        )
+
+            def extract(raw):
+                quote = string(raw, "source_quote", 500, True) if "source_quote" in raw else ""
+                if quote and quote not in passage:
+                    raise InvalidModelOutput("source quotation")
+                return summary({k: v for k, v in raw.items() if k != "source_quote"}), quote
+
+            note, quote = await decide(
+                model, task,
+                prompt + focus + " Add an exact source_quote (up to 500 characters) or leave it empty.",
+                {**data, "source": passage}, extract,
+            )
+            excerpts = progress.setdefault("evidence_passages", [])
+            if quote and quote not in excerpts and len(excerpts) < 6:
+                excerpts.append(quote)
+        summaries.append(note)
         progress["cursor"] = cursor + 1
     elif len(summaries) > 1:
         merged = await decide(
