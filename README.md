@@ -1,4 +1,5 @@
-# What is CELINE?
+# PROJECT CELINE
+## What is CELINE?
 
 Imagine a girl.
 
